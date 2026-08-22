@@ -29,7 +29,7 @@ The heart card switches to live notifications until you choose **Stop Bluetooth*
 
 ## Ambient day cycle
 
-The dashboard includes the dependency-free Wind over the Foothills canvas scene. Its celestial clock is pinned to each visitor's real local time and refreshed every 15 seconds rather than running the original accelerated four-minute cycle. The scene's daylight, night, golden-hour, cloud, rain, wind, and sky-color values also drive the dashboard's glass opacity, accent color, shadows, and browser theme color. The weather simulation remains autonomous.
+The dashboard includes the dependency-free Wind over the Foothills canvas scene. Its celestial clock is pinned to each visitor's real local time and refreshed every 15 seconds rather than running the original accelerated four-minute cycle. The scene's daylight, night, golden-hour, cloud, rain, wind, and sky-color values also drive the dashboard's glass opacity, accent color, shadows, and browser theme color. The weather simulation remains autonomous. Rendering is capped at 30 FPS, drops to 20 FPS on modest/mobile devices, and keeps the canvas backing buffer at the scene's native pixel-art resolution.
 
 ## Connect Fitbit Air
 

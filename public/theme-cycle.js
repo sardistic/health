@@ -27,6 +27,7 @@
         : "day";
 
     root.dataset.dayPhase = phase;
+    root.dataset.ambientFps = String(state.targetFps);
     root.style.setProperty("--world-hour", hour.toFixed(3));
     root.style.setProperty("--world-daylight", state.daylight.toFixed(3));
     root.style.setProperty("--world-night", state.night.toFixed(3));

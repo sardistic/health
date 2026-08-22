@@ -29,6 +29,7 @@ body {
   overflow: hidden;
   pointer-events: none;
   background: rgb(var(--world-sky-top));
+  contain: strict;
 }
 
 #windscape {
@@ -39,7 +40,6 @@ body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   opacity: 0;
-  filter: saturate(calc(.82 + var(--world-daylight) * .18)) contrast(1.04);
   transform: scale(1.015);
   transition: opacity 900ms ease;
 }
@@ -68,7 +68,6 @@ main,
   border-color: var(--ambient-line);
   background: rgb(7 13 12 / var(--chrome-alpha));
   box-shadow: 0 16px 45px rgb(0 0 0 / .08);
-  backdrop-filter: blur(18px) saturate(1.12);
 }
 
 .overview {
@@ -80,7 +79,6 @@ main,
     rgb(7 14 13 / calc(.5 + var(--world-night) * .18)),
     rgb(var(--world-sky-mid) / calc(.12 + var(--world-golden) * .08)));
   box-shadow: var(--ambient-shadow);
-  backdrop-filter: blur(14px) saturate(1.08);
 }
 
 .overview h1,
@@ -92,7 +90,6 @@ main,
 .metric-card {
   border-color: var(--ambient-line);
   box-shadow: var(--ambient-shadow);
-  backdrop-filter: blur(16px) saturate(1.12);
 }
 
 .panel {
@@ -124,13 +121,11 @@ main,
 .trend {
   border: 1px solid rgb(255 255 255 / .06);
   background: rgb(4 10 8 / .38);
-  backdrop-filter: blur(8px);
 }
 
 .icon-button,
 .mode-button {
   background: rgb(6 12 10 / .42);
-  backdrop-filter: blur(10px);
 }
 
 .device-orbit {
@@ -140,7 +135,6 @@ main,
 .site-footer {
   border-color: var(--ambient-line);
   background: rgb(6 12 10 / var(--chrome-alpha));
-  backdrop-filter: blur(18px) saturate(1.1);
 }
 
 :root[data-day-phase="dawn"] { --green: #9bdbb6; }

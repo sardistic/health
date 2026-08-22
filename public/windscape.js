@@ -19,6 +19,8 @@
   const artwork = new Image();
 
   const WORLD_HEIGHT = 240;
+  const MODEST_DEVICE = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 4 || matchMedia("(max-width: 760px)").matches;
+  const FRAME_INTERVAL = 1000 / (MODEST_DEVICE ? 20 : 30);
   const TAU = Math.PI * 2;
   const NOON = 12.65;
   const DAY_HALF = 6.75;
@@ -224,6 +226,7 @@
     timePaused: false,
     elapsed: 0,
     lastTime: 0,
+    lastPaint: 0,
     pointer: { x: 0.5, y: 0.5, active: false },
     camera: { x: 0, y: 0 },
     weatherName: "shower",
@@ -625,9 +628,12 @@
     auroraCtx.imageSmoothingEnabled = false;
     state.auroraTimer = 0;
 
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(innerWidth * dpr);
-    canvas.height = Math.round(innerHeight * dpr);
+    /* The world is already deliberately low-resolution pixel art. Keeping
+       the display buffer at world resolution lets CSS perform the nearest-
+       neighbour upscale instead of copying millions of device pixels every
+       frame on high-DPI screens. */
+    canvas.width = state.width;
+    canvas.height = state.height;
     display.imageSmoothingEnabled = false;
     ctx.imageSmoothingEnabled = false;
 
@@ -3053,6 +3059,12 @@
 
   function render(timestamp) {
     if (!state.running) return;
+    const frameInterval = state.reducedMotion ? 1000 : FRAME_INTERVAL;
+    if (state.lastPaint && timestamp - state.lastPaint < frameInterval) {
+      requestAnimationFrame(render);
+      return;
+    }
+    state.lastPaint = timestamp;
     const rawDt = Math.min((timestamp - state.lastTime) / 1000 || 0, 0.05);
     const dt = state.reducedMotion ? 0 : rawDt;
     state.lastTime = timestamp;
@@ -3064,7 +3076,7 @@
 
     state.skyTimer -= rawDt;
     if (state.skyTimer <= 0) {
-      state.skyTimer = 0.09;
+      state.skyTimer = 0.18;
       buildSky();
     }
 
@@ -3145,6 +3157,7 @@
     state.running = !document.hidden;
     if (state.running) {
       state.lastTime = performance.now();
+      state.lastPaint = 0;
       requestAnimationFrame(render);
     }
   });
@@ -3212,6 +3225,7 @@
         aurora: state.auroraSettled,
         rainbow: state.rainbow,
         moonPhase: state.moonPhase,
+        targetFps: state.reducedMotion ? 1 : Math.round(1000 / FRAME_INTERVAL),
       };
     },
   };
