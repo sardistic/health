@@ -1,10 +1,10 @@
 # Pulseboard
 
-A private, responsive health dashboard for Fitbit Air, powered by the new Google Health API. It shows steps, distance, energy, heart rate, sleep, HRV, oxygen saturation, respiratory rate, device battery, and sync status.
+A responsive health dashboard for Fitbit Air, powered by the new Google Health API. It shows steps, distance, energy, heart rate, sleep, HRV, oxygen saturation, respiratory rate, device battery, and sync status.
 
 Public beta: [health.sardistic.com](https://health.sardistic.com)
 
-The app starts with realistic preview data, so the interface is usable before Google OAuth is configured. OAuth tokens are held only in server memory and disappear when the server restarts.
+The app starts with realistic preview data, so the interface is usable before Google OAuth is configured. By default, OAuth tokens are held only in server memory and disappear when the server restarts.
 
 ## Run it
 
@@ -43,6 +43,12 @@ The heart card switches to live notifications until you choose **Stop Bluetooth*
 8. Put the client ID and client secret in `.env`, restart the app, and choose **Connect Google**.
 
 Do not commit `.env`. If you host the app, use HTTPS, update `GOOGLE_REDIRECT_URI`, set `COOKIE_SECURE=true`, and keep the OAuth client secret in the host's secret store.
+
+## Public dashboard mode
+
+To publish one owner's metrics to unauthenticated visitors, set `PUBLIC_DASHBOARD=true`, provide a long random `SESSION_ENCRYPTION_KEY`, and place `OWNER_SESSION_FILE` on durable storage. The first successful Google connection becomes the public owner. Later connections can replace it only when the Google account subject matches.
+
+The persisted refresh token is encrypted with AES-256-GCM. Public API responses omit Google identity details and never expose OAuth credentials. Dashboard requests are cached for 60 seconds and heart-rate requests for 10 seconds to limit Google API traffic.
 
 ## Container
 

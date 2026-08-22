@@ -99,8 +99,15 @@ function render(data) {
     if (data.mode === "demo") $("#syncText").textContent = "Preview data";
     else updateCloudHeartStatus();
   }
-  $("#connectButton").textContent = data.mode === "demo" ? "Connect Google" : "Disconnect";
-  $("#connectButton").href = data.mode === "demo" ? "/auth/login" : "/auth/logout";
+  const publicViewer = data.publicDashboard && !data.viewerAuthenticated;
+  $("#connectButton").textContent = publicViewer ? "Public view" : data.mode === "demo" ? "Connect Google" : "Disconnect";
+  if (publicViewer) {
+    $("#connectButton").removeAttribute("href");
+    $("#connectButton").setAttribute("aria-disabled", "true");
+  } else {
+    $("#connectButton").href = data.mode === "demo" ? "/auth/login" : "/auth/logout";
+    $("#connectButton").removeAttribute("aria-disabled");
+  }
   if (data.unavailable?.length) {
     const first = data.unavailable[0];
     toast(`${data.unavailable.length} health signals unavailable: ${first.reason || first.message}`);

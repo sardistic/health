@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demoDashboard, fetchDashboard, fetchRecentHeartRate, HEALTH_SCOPES } from "./lib/health.js";
+import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const publicRoot = join(root, "public");
@@ -12,10 +13,16 @@ await loadEnv(join(root, ".env"));
 const port = Number(process.env.PORT || 8787);
 const redirectUri = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${port}/auth/callback`;
 const secureCookie = process.env.COOKIE_SECURE === "true";
+const publicDashboardEnabled = process.env.PUBLIC_DASHBOARD === "true";
+const ownerSessionPath = process.env.OWNER_SESSION_FILE || join(root, "data", "owner-session.enc");
+const sessionEncryptionKey = process.env.SESSION_ENCRYPTION_KEY || "";
 const sessions = new Map();
 const pendingAuth = new Map();
 let lastAuthIssue = null;
 let lastAuthEvent = "not_started";
+let ownerSession = null;
+let dashboardCache = null;
+let heartCache = null;
 
 async function loadEnv(path) {
   try {
@@ -31,6 +38,45 @@ const mime = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=u
 const cookies = req => Object.fromEntries((req.headers.cookie || "").split(";").filter(Boolean).map(value => value.trim().split(/=(.*)/s).slice(0, 2).map(decodeURIComponent)));
 const encode = value => Buffer.from(value).toString("base64url");
 const sessionCookie = id => `health_session=${encodeURIComponent(id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureCookie ? "; Secure" : ""}`;
+
+function googleIdentity(idToken) {
+  try {
+    const payload = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString("utf8"));
+    return { subject: payload.sub || null, email: payload.email || null };
+  } catch {
+    return { subject: null, email: null };
+  }
+}
+
+function persistentSession(session) {
+  return { refreshToken: session.refreshToken, subject: session.subject || null, email: session.email || null };
+}
+
+async function persistOwnerSession(session) {
+  await saveSession(ownerSessionPath, persistentSession(session), sessionEncryptionKey);
+}
+
+async function cachedPublicData(cacheName, maxAge, fetcher) {
+  const current = cacheName === "dashboard" ? dashboardCache : heartCache;
+  if (current?.value && current.expiresAt > Date.now()) return current.value;
+  if (current?.promise) return current.promise;
+  const promise = fetcher().then(value => {
+    const next = { value, expiresAt: Date.now() + maxAge };
+    if (cacheName === "dashboard") dashboardCache = next;
+    else heartCache = next;
+    return value;
+  }).finally(() => {
+    const latest = cacheName === "dashboard" ? dashboardCache : heartCache;
+    if (latest?.promise) {
+      if (cacheName === "dashboard") dashboardCache = null;
+      else heartCache = null;
+    }
+  });
+  const pending = { promise, expiresAt: 0 };
+  if (cacheName === "dashboard") dashboardCache = pending;
+  else heartCache = pending;
+  return promise;
+}
 
 function sendJson(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -56,8 +102,16 @@ async function refreshTokens(session) {
   const result = await response.json();
   if (!response.ok) return false;
   session.accessToken = result.access_token;
+  if (result.refresh_token) session.refreshToken = result.refresh_token;
   session.expiresAt = Date.now() + result.expires_in * 1000;
+  if (session === ownerSession && result.refresh_token) await persistOwnerSession(session);
   return true;
+}
+
+async function readySession(session) {
+  if (!session) return null;
+  if (session.expiresAt < Date.now() + 60000 && !(await refreshTokens(session))) return null;
+  return session;
 }
 
 async function handleAuth(req, res, url) {
@@ -119,8 +173,20 @@ async function handleAuth(req, res, url) {
     return redirect(res, `/?auth=failed`);
   }
   const id = encode(randomBytes(32));
-  sessions.set(id, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: Date.now() + tokens.expires_in * 1000 });
-  lastAuthIssue = null;
+  const identity = googleIdentity(tokens.id_token || "");
+  const session = { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: Date.now() + tokens.expires_in * 1000, ...identity };
+  sessions.set(id, session);
+  if (publicDashboardEnabled && session.refreshToken && session.subject) {
+    if (!ownerSession || !ownerSession.subject || ownerSession.subject === session.subject) {
+      ownerSession = session;
+      await persistOwnerSession(ownerSession);
+      dashboardCache = null;
+      heartCache = null;
+    }
+  } else if (publicDashboardEnabled && !session.subject) {
+    lastAuthIssue = "Google did not return a stable owner identity; the public dashboard was not claimed.";
+  }
+  if (!lastAuthIssue?.includes("stable owner identity")) lastAuthIssue = null;
   lastAuthEvent = "authorization_succeeded";
   return redirect(res, "/", sessionCookie(id));
 }
@@ -156,10 +222,14 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/status") {
       const receivedSessionCookie = Boolean(cookies(req).health_session);
       const session = sessions.get(cookies(req).health_session);
+      const dataSession = session || ownerSession;
       return sendJson(res, 200, {
-        connected: Boolean(session),
+        connected: Boolean(dataSession),
         configured: oauthReady(),
-        mode: session ? "live" : "demo",
+        mode: dataSession ? "live" : publicDashboardEnabled ? "setup" : "demo",
+        publicDashboard: publicDashboardEnabled,
+        publicOwnerConnected: Boolean(ownerSession),
+        viewerAuthenticated: Boolean(session),
         authIssue: lastAuthIssue,
         authEvent: lastAuthEvent,
         activeSessions: sessions.size,
@@ -167,22 +237,28 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (url.pathname === "/api/dashboard") {
-      const session = sessions.get(cookies(req).health_session);
+      const viewerSession = sessions.get(cookies(req).health_session);
+      let session = await readySession(viewerSession);
+      if (!session && viewerSession) sessions.delete(cookies(req).health_session);
+      if (!session) session = await readySession(ownerSession);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health data is waiting for its owner to connect." });
       if (!session) return sendJson(res, 200, demoDashboard());
-      if (session.expiresAt < Date.now() + 60000 && !(await refreshTokens(session))) {
-        sessions.delete(cookies(req).health_session);
-        return sendJson(res, 401, { error: "Your Google session expired. Please reconnect." });
-      }
-      return sendJson(res, 200, await fetchDashboard(session.accessToken));
+      const data = session === ownerSession
+        ? await cachedPublicData("dashboard", 60000, () => fetchDashboard(session.accessToken))
+        : await fetchDashboard(session.accessToken);
+      const { identity: _identity, ...safeData } = data;
+      return sendJson(res, 200, { ...safeData, publicDashboard: session === ownerSession, viewerAuthenticated: Boolean(viewerSession) });
     }
     if (url.pathname === "/api/heart-rate") {
-      const session = sessions.get(cookies(req).health_session);
-      if (!session) return sendJson(res, 401, { error: "Connect Google to read heart rate." });
-      if (session.expiresAt < Date.now() + 60000 && !(await refreshTokens(session))) {
-        sessions.delete(cookies(req).health_session);
-        return sendJson(res, 401, { error: "Your Google session expired. Please reconnect." });
-      }
-      return sendJson(res, 200, { heart: await fetchRecentHeartRate(session.accessToken), generatedAt: new Date().toISOString() });
+      const viewerSession = sessions.get(cookies(req).health_session);
+      let session = await readySession(viewerSession);
+      if (!session && viewerSession) sessions.delete(cookies(req).health_session);
+      if (!session) session = await readySession(ownerSession);
+      if (!session) return sendJson(res, 401, { error: "Public heart rate is waiting for its owner to connect." });
+      const heart = session === ownerSession
+        ? await cachedPublicData("heart", 10000, () => fetchRecentHeartRate(session.accessToken))
+        : await fetchRecentHeartRate(session.accessToken);
+      return sendJson(res, 200, { heart, generatedAt: new Date().toISOString(), publicDashboard: session === ownerSession });
     }
     return await serveStatic(res, url.pathname);
   } catch (error) {
@@ -190,5 +266,20 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, error.status || 500, { error: error.message || "Unexpected server error" });
   }
 });
+
+if (publicDashboardEnabled) {
+  if (!sessionEncryptionKey) {
+    lastAuthIssue = "Public dashboard persistence is missing its encryption key.";
+    console.error(lastAuthIssue);
+  } else {
+    try {
+      const stored = await loadSession(ownerSessionPath, sessionEncryptionKey);
+      if (stored?.refreshToken) ownerSession = { ...stored, accessToken: null, expiresAt: 0 };
+    } catch (error) {
+      lastAuthIssue = "The encrypted owner session could not be loaded.";
+      console.error(lastAuthIssue, error.message);
+    }
+  }
+}
 
 server.listen(port, () => console.log(`Pulseboard is running at http://localhost:${port}`));

@@ -4,3 +4,4 @@ docs/agent/HANDOFF.md
 node_modules/
 npm-debug.log*
 .DS_Store
+data/

@@ -102,6 +102,11 @@
   text-decoration: none;
 }
 
+.connect-button[aria-disabled="true"] {
+  cursor: default;
+  opacity: .72;
+}
+
 @media (max-width: 760px) {
   .topbar { height: auto; min-height: 70px; flex-wrap: wrap; gap: 10px; padding-block: 12px; }
   .top-actions { margin-left: auto; }

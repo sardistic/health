@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dateKey, demoDashboard, heartSamples, HEALTH_SCOPES } from "../lib/health.js";
+import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
   const data = demoDashboard();
@@ -30,4 +31,12 @@ test("raw heart samples are parsed and ordered by measurement time", () => {
     { time: "2026-08-22T10:00:00Z", value: 78, motion: null, sensor: null },
     { time: "2026-08-22T10:01:00Z", value: 82, motion: null, sensor: "WRIST" }
   ]);
+});
+
+test("owner sessions are encrypted and authenticated", () => {
+  const session = { refreshToken: "test-refresh-token", subject: "owner-123" };
+  const encrypted = sealSession(session, "test-encryption-secret");
+  assert.equal(encrypted.includes(session.refreshToken), false);
+  assert.deepEqual(openSession(encrypted, "test-encryption-secret"), session);
+  assert.throws(() => openSession(encrypted, "wrong-secret"));
 });
