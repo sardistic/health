@@ -4,14 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#090e0c">
-  <title>Pulseboard — Fitbit Air</title>
+  <title>Health | Sardistic</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/bluetooth.css">
 </head>
 <body>
   <div class="grain"></div>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Pulseboard home"><span class="brand-mark">P</span><span>pulseboard</span></a>
+    <a class="brand" href="/" aria-label="health.sardistic.com home">
+      <span class="brand-host"><strong>health.</strong><span class="brand-glyph"><img class="liquid-mark" src="/liquid.gif" alt="" width="34" height="34"><b aria-hidden="true">S</b></span><span>ardistic.com</span></span>
+    </a>
     <div class="top-actions">
       <div class="sync-state"><span class="live-dot"></span><span id="syncText">Loading data</span></div>
       <button class="mode-button" id="bluetoothButton" type="button" aria-pressed="false">Bluetooth live</button>
@@ -86,6 +88,14 @@
       </article>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <a class="footer-brand" href="https://sardistic.com">
+      <span class="brand-glyph"><img class="liquid-mark" src="/liquid.gif" alt="" width="28" height="28"><b aria-hidden="true">S</b></span>
+      <span>ardistic.com</span>
+    </a>
+    <span class="footer-meta">PERSONAL HEALTH · <a href="https://github.com/sardistic/health" target="_blank" rel="noreferrer">GITHUB SOURCE ↗</a></span>
+  </footer>
 
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/app.js"></script>
