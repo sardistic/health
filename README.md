@@ -27,6 +27,10 @@ Chrome or Edge can receive the Fitbit Air's live Bluetooth Heart Rate stream dir
 
 The heart card switches to live notifications until you choose **Stop Bluetooth**, the Air stops sharing, or the connection drops. The dashboard then falls back to the Google Health cloud reading. Bluetooth permission and device selection require a user click and cannot be completed automatically by the page.
 
+## Ambient day cycle
+
+The dashboard includes the dependency-free Wind over the Foothills canvas scene. Its celestial clock is pinned to each visitor's real local time and refreshed every 15 seconds rather than running the original accelerated four-minute cycle. The scene's daylight, night, golden-hour, cloud, rain, wind, and sky-color values also drive the dashboard's glass opacity, accent color, shadows, and browser theme color. The weather simulation remains autonomous.
+
 ## Connect Fitbit Air
 
 1. Pair the Fitbit Air with the Fitbit mobile app and sign in there with the same Google Account you will connect to this dashboard.

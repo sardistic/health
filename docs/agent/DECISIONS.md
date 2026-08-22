@@ -15,3 +15,9 @@
 - Persist only the OAuth refresh token and stable Google subject needed to maintain the public feed. Encrypt the persisted record with AES-256-GCM using a deployment-only key and never expose Google identity or OAuth credentials through public API responses.
 - Let the first successful Google OAuth connection claim the public feed, and accept later replacements only from the same stable Google account subject.
 - Cache full-dashboard reads for 60 seconds and heart-rate reads for 10 seconds so public traffic does not multiply Google Health API calls.
+
+## 2026-08-22 — Windscape ambient theme
+
+- Reuse the locally authored Wind over the Foothills canvas and terrain plate as a fixed ambient layer behind Health.
+- Pin the canvas time to the visitor's local wall clock and pause its accelerated clock; keep autonomous weather animation active.
+- Expose the scene's daylight, night, golden-hour, weather, and sky values as CSS custom properties so dashboard surfaces respond to the same atmospheric model while preserving readable contrast.
