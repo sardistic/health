@@ -1,0 +1,70 @@
+# Pulseboard
+
+A private, responsive health dashboard for Fitbit Air, powered by the new Google Health API. It shows steps, distance, energy, heart rate, sleep, HRV, oxygen saturation, respiratory rate, device battery, and sync status.
+
+Public beta: [health.sardistic.com](https://health.sardistic.com)
+
+The app starts with realistic preview data, so the interface is usable before Google OAuth is configured. OAuth tokens are held only in server memory and disappear when the server restarts.
+
+## Run it
+
+Requires Node.js 20 or newer. There are no third-party runtime packages.
+
+```powershell
+Copy-Item .env.example .env
+npm start
+```
+
+Open `http://localhost:8787`.
+
+## Live Bluetooth heart rate
+
+Chrome or Edge can receive the Fitbit Air's live Bluetooth Heart Rate stream directly on localhost:
+
+1. In the Google Health mobile app, open **Connections → Share Heart Rate** and begin sharing from the Fitbit Air.
+2. In Pulseboard, choose **Bluetooth live**.
+3. Select the Fitbit Air in the browser's device chooser.
+
+The heart card switches to live notifications until you choose **Stop Bluetooth**, the Air stops sharing, or the connection drops. The dashboard then falls back to the Google Health cloud reading. Bluetooth permission and device selection require a user click and cannot be completed automatically by the page.
+
+## Connect Fitbit Air
+
+1. Pair the Fitbit Air with the Fitbit mobile app and sign in there with the same Google Account you will connect to this dashboard.
+2. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project.
+3. Enable **Google Health API** under APIs & Services → Library.
+4. Configure the OAuth consent screen as **External**, keep it in Testing, and add your Google Account as a test user.
+5. Add these read-only Google Health API scopes:
+   - `.../auth/googlehealth.activity_and_fitness.readonly`
+   - `.../auth/googlehealth.health_metrics_and_measurements.readonly`
+   - `.../auth/googlehealth.sleep.readonly`
+   - `.../auth/googlehealth.settings.readonly`
+6. Create an OAuth client with application type **Web application**.
+7. Add `http://localhost:8787/auth/callback` as an authorized redirect URI.
+8. Put the client ID and client secret in `.env`, restart the app, and choose **Connect Google**.
+
+Do not commit `.env`. If you host the app, use HTTPS, update `GOOGLE_REDIRECT_URI`, set `COOKIE_SECURE=true`, and keep the OAuth client secret in the host's secret store.
+
+## Container
+
+The production image runs as the unprivileged Node user and includes a `/healthz` container health check.
+
+```powershell
+docker build -t pulseboard .
+docker run --rm -p 8787:8787 --env-file .env pulseboard
+```
+
+## Commands
+
+```powershell
+npm test
+npm run check
+npm run dev
+```
+
+## Data behavior
+
+- Daily activity uses Google Health `dailyRollUp`, which handles travel and daylight-saving transitions.
+- Intraday cloud heart rate uses reconciled raw point-in-time samples from the `google-wearables` source family and checks for new samples every 10 seconds.
+- Bluetooth mode receives the standard Bluetooth LE Heart Rate Measurement notifications directly from the tracker.
+- Missing or unsupported signals remain blank without preventing the rest of the dashboard from loading.
+- This is a wellness display, not a medical or diagnostic tool.

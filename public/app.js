@@ -1,0 +1,298 @@
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+let dashboard;
+let movementMetric = "steps";
+let heartMode = "cloud";
+let bluetoothDevice;
+let bluetoothCharacteristic;
+let bluetoothHeart = [];
+let cloudHeartLatestAt;
+let cloudHeartCheckedAt;
+let renderedCloudHeartKey;
+let heartRefreshInFlight = false;
+
+const last = values => values.filter(value => Number.isFinite(value)).at(-1);
+const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+const format = (value, digits = 0) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const change = values => values.length > 1 && values.at(-2) ? ((values.at(-1) - values.at(-2)) / values.at(-2)) * 100 : 0;
+
+function pathFor(values, width = 100, height = 40) {
+  if (!values.length) return "";
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  return values.map((value, index) => `${index ? "L" : "M"}${(index / Math.max(values.length - 1, 1)) * width},${height - ((value - min) / span) * (height - 6) - 3}`).join(" ");
+}
+
+function sparkline(element, values, area = false) {
+  if (!values.length) return element.innerHTML = '<span class="muted">Awaiting data</span>';
+  const path = pathFor(values);
+  element.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none">${area ? `<path class="area" d="${path} L100,40 L0,40 Z"/>` : ""}<path d="${path}"/></svg>`;
+}
+
+function trend(element, values) {
+  const delta = change(values);
+  element.textContent = `${delta >= 0 ? "↑" : "↓"} ${Math.abs(delta).toFixed(0)}%`;
+}
+
+function renderMovement() {
+  const series = dashboard.series[movementMetric] || [];
+  const values = series.map(item => item.value).filter(Number.isFinite);
+  const settings = {
+    steps: { digits: 0, suffix: " steps / day" },
+    distance: { digits: 1, suffix: " miles / day" },
+    calories: { digits: 0, suffix: " kcal / day" }
+  }[movementMetric];
+  $("#movementAverage").textContent = format(average(values), settings.digits);
+  $("#movementUnit").textContent = settings.suffix;
+  const max = Math.max(...values, 1);
+  $("#movementChart").innerHTML = series.map((item, index) => `<div class="bar-column ${index === series.length - 1 ? "today" : ""}"><i>${format(item.value, settings.digits)}</i><span style="height:${Math.max(3, item.value / max * 100)}%"></span></div>`).join("");
+}
+
+function readinessScore(data) {
+  const sleep = last(data.series.sleep.map(item => item.minutes)) || 420;
+  const hrv = last(data.series.hrv.map(item => item.value)) || 42;
+  const respiratory = last(data.series.respiratory.map(item => item.value)) || 15;
+  return Math.max(35, Math.min(98, Math.round(52 + (sleep - 360) / 8 + (hrv - 35) / 3 - Math.abs(respiratory - 15) * 3)));
+}
+
+function render(data) {
+  dashboard = data;
+  const { series, devices } = data;
+  const steps = series.steps.map(item => item.value);
+  const sleep = series.sleep.map(item => item.minutes);
+  const score = readinessScore(data);
+
+  $("#dateLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
+  $("#readinessScore").textContent = score;
+  $("#readinessRing").style.setProperty("--score", score);
+  $("#readinessLabel").textContent = score >= 80 ? "Strong baseline" : score >= 65 ? "Balanced" : "Take it gently";
+
+  $("#stepsValue").textContent = format(last(steps));
+  $("#stepsProgress").style.width = `${Math.min(100, (last(steps) || 0) / 100)}%`;
+  trend($("#stepsTrend"), steps);
+  renderHeartCard(series.heart);
+
+  const latestSleep = last(sleep);
+  $("#sleepValue").textContent = latestSleep ? (latestSleep / 60).toFixed(1) : "--";
+  trend($("#sleepTrend"), sleep);
+  const night = series.sleep.at(-1) || {};
+  const stages = [[night.deep,"#805c55"],[night.rem,"#fff1eb"],[night.light,"#cf7868"],[night.awake,"rgba(255,255,255,.45)"]].filter(([value]) => value);
+  $("#sleepBar").innerHTML = stages.map(([value, color]) => `<span style="width:${value / Math.max(latestSleep, 1) * 100}%;background:${color}"></span>`).join("");
+
+  for (const [name, key, unit, digits] of [["hrv","hrv","ms",0],["spo2","spo2","%",1],["resp","respiratory","/min",1]]) {
+    const values = series[key].map(item => item.value);
+    sparkline($(`#${name}Chart`), values);
+    $(`#${name}Value`).innerHTML = `${format(last(values), digits)} <small>${unit}</small>`;
+  }
+  $("#recoveryMessage").textContent = score >= 80 ? "Recovery is trending steady. Your sleep and overnight signals support a fuller effort today." : "Give your baseline room to settle: hydrate, move lightly, and protect tonight’s sleep window.";
+
+  $("#sleepAverage").textContent = `${(average(sleep) / 60).toFixed(1)}h avg`;
+  const maxSleep = Math.max(...sleep, 1);
+  $("#sleepChart").innerHTML = series.sleep.slice(-7).map(item => `<div class="sleep-night"><span style="height:${item.minutes / maxSleep * 105}px"></span><i>${new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined,{weekday:"narrow"})}</i></div>`).join("");
+
+  const device = preferredDevice(devices);
+  $("#deviceName").textContent = device.deviceVersion || "Fitbit Air";
+  $("#batteryLevel").textContent = Number.isFinite(device.batteryLevel) ? `${device.batteryLevel}%` : "--%";
+  $("#batteryBar").style.width = `${device.batteryLevel || 0}%`;
+  $("#deviceSync").textContent = device.lastSyncTime ? `Synced ${relativeTime(device.lastSyncTime)}` : "Sync status unavailable";
+  $("#watchTime").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (heartMode !== "bluetooth") {
+    if (data.mode === "demo") $("#syncText").textContent = "Preview data";
+    else updateCloudHeartStatus();
+  }
+  $("#connectButton").textContent = data.mode === "demo" ? "Connect Google" : "Disconnect";
+  $("#connectButton").href = data.mode === "demo" ? "/auth/login" : "/auth/logout";
+  if (data.unavailable?.length) {
+    const first = data.unavailable[0];
+    toast(`${data.unavailable.length} health signals unavailable: ${first.reason || first.message}`);
+  }
+  renderMovement();
+}
+
+function renderHeartCard(items) {
+  if (heartMode === "bluetooth") return;
+  const sortedItems = [...items].sort((left, right) => Date.parse(left.time) - Date.parse(right.time));
+  const heart = sortedItems.map(item => item.value).filter(Number.isFinite);
+  const latestItem = sortedItems.at(-1);
+  const nextKey = latestItem ? `${latestItem.time}:${latestItem.value}` : null;
+  $("#heartValue").textContent = heart.length ? format(last(heart)) : "--";
+  trend($("#heartTrend"), heart.slice(-8));
+  sparkline($("#heartSpark"), heart.slice(-120), true);
+  cloudHeartLatestAt = latestItem?.time;
+  updateCloudHeartStatus();
+  if (renderedCloudHeartKey && nextKey && renderedCloudHeartKey !== nextKey) {
+    const card = $("#heartValue").closest(".metric-card");
+    card.classList.remove("data-arrived");
+    requestAnimationFrame(() => card.classList.add("data-arrived"));
+    setTimeout(() => card.classList.remove("data-arrived"), 900);
+  }
+  renderedCloudHeartKey = nextKey;
+}
+
+function updateCloudHeartStatus() {
+  if (heartMode !== "cloud") return;
+  if (!cloudHeartLatestAt) {
+    $("#heartFreshness").textContent = "Awaiting synced data";
+    return;
+  }
+  const clock = new Date(cloudHeartLatestAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const age = relativeTime(cloudHeartLatestAt);
+  $("#heartFreshness").textContent = `Raw sample · ${clock} · ${age}`;
+  $("#heartFreshness").title = cloudHeartCheckedAt ? `Google last checked ${relativeTime(cloudHeartCheckedAt)}` : "";
+  $("#syncText").textContent = `Google feed · newest BPM ${age}`;
+}
+
+function parseHeartRate(event) {
+  const value = event.target.value;
+  const flags = value.getUint8(0);
+  return flags & 0x01 ? value.getUint16(1, true) : value.getUint8(1);
+}
+
+function renderBluetoothHeart(bpm) {
+  bluetoothHeart.push({ value: bpm, time: new Date().toISOString() });
+  bluetoothHeart = bluetoothHeart.slice(-120);
+  const values = bluetoothHeart.map(item => item.value);
+  $("#heartValue").textContent = format(bpm);
+  trend($("#heartTrend"), values.slice(-8));
+  sparkline($("#heartSpark"), values, true);
+  $("#heartFreshness").textContent = "Bluetooth · live now";
+  $("#syncText").textContent = "Receiving live heart rate";
+}
+
+function setBluetoothState(connected) {
+  heartMode = connected ? "bluetooth" : "cloud";
+  const button = $("#bluetoothButton");
+  button.classList.toggle("active", connected);
+  button.textContent = connected ? "Stop Bluetooth" : "Bluetooth live";
+  button.setAttribute("aria-pressed", String(connected));
+  if (!connected && dashboard) {
+    renderHeartCard(dashboard.series.heart);
+    if (dashboard.mode === "demo") $("#syncText").textContent = "Preview data";
+  }
+}
+
+function handleBluetoothDisconnect() {
+  bluetoothCharacteristic = undefined;
+  bluetoothDevice = undefined;
+  setBluetoothState(false);
+  toast("Bluetooth disconnected; using Google sync.");
+}
+
+async function disconnectBluetooth() {
+  try {
+    if (bluetoothCharacteristic) await bluetoothCharacteristic.stopNotifications();
+  } catch (error) {
+    console.warn(error.message);
+  }
+  if (bluetoothDevice?.gatt?.connected) bluetoothDevice.gatt.disconnect();
+  else handleBluetoothDisconnect();
+}
+
+async function connectBluetooth() {
+  if (heartMode === "bluetooth") return disconnectBluetooth();
+  if (!navigator.bluetooth) {
+    toast("Bluetooth mode requires Chrome or Edge on localhost/HTTPS.");
+    return;
+  }
+
+  const button = $("#bluetoothButton");
+  button.disabled = true;
+  button.textContent = "Select Fitbit…";
+  try {
+    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: ["heart_rate"] }] });
+    device.addEventListener("gattserverdisconnected", handleBluetoothDisconnect, { once: true });
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService("heart_rate");
+    const characteristic = await service.getCharacteristic("heart_rate_measurement");
+    await characteristic.startNotifications();
+    characteristic.addEventListener("characteristicvaluechanged", event => renderBluetoothHeart(parseHeartRate(event)));
+    bluetoothDevice = device;
+    bluetoothCharacteristic = characteristic;
+    bluetoothHeart = [];
+    setBluetoothState(true);
+    $("#heartFreshness").textContent = "Bluetooth · waiting for BPM";
+    toast(`Connected to ${device.name || "heart-rate sensor"}.`);
+  } catch (error) {
+    setBluetoothState(false);
+    if (error.name === "NotFoundError") toast("No device selected. Enable Share Heart Rate in Google Health, then try again.");
+    else toast(`Bluetooth connection failed: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function relativeTime(value) {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  return `${Math.round(minutes / 60)}h ago`;
+}
+
+function preferredDevice(devices) {
+  return [...devices].sort((left, right) => deviceScore(right) - deviceScore(left))[0] || {};
+}
+
+function deviceScore(device) {
+  const name = device.deviceVersion || device.displayName || "";
+  let score = 0;
+  if (/fitbit air/i.test(name)) score += 100;
+  if (/mobiletrack/i.test(name)) score -= 100;
+  if (device.deviceType === "TRACKER") score += 20;
+  if (Number.isFinite(device.batteryLevel)) score += 20;
+  if (device.lastSyncTime) score += Math.max(0, 10 - (Date.now() - Date.parse(device.lastSyncTime)) / 86400000);
+  return score;
+}
+
+function toast(message) {
+  $("#toast").textContent = message;
+  $("#toast").classList.add("show");
+  setTimeout(() => $("#toast").classList.remove("show"), 3500);
+}
+
+async function loadDashboard() {
+  $("#refreshButton").classList.add("spinning");
+  try {
+    const response = await fetch("/api/dashboard");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load health data");
+    render(data);
+  } catch (error) { toast(error.message); }
+  finally { $("#refreshButton").classList.remove("spinning"); }
+}
+
+async function loadHeartRate() {
+  if (!dashboard || dashboard.mode !== "live" || heartMode === "bluetooth" || heartRefreshInFlight) return;
+  heartRefreshInFlight = true;
+  try {
+    const response = await fetch("/api/heart-rate");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not refresh heart rate");
+    cloudHeartCheckedAt = data.generatedAt;
+    dashboard.series.heart = data.heart;
+    renderHeartCard(data.heart);
+  } catch (error) {
+    console.warn(error.message);
+  } finally {
+    heartRefreshInFlight = false;
+  }
+}
+
+$$('[data-series]').forEach(button => button.addEventListener("click", () => {
+  $$('[data-series]').forEach(item => item.classList.toggle("active", item === button));
+  movementMetric = button.dataset.series;
+  renderMovement();
+}));
+$("#refreshButton").addEventListener("click", async () => {
+  await loadDashboard();
+  await loadHeartRate();
+});
+$("#bluetoothButton").addEventListener("click", connectBluetooth);
+
+const query = new URLSearchParams(location.search);
+if (query.get("setup") === "required") toast("Add your Google OAuth credentials to .env, then restart the app.");
+if (query.get("auth") === "failed") toast("Google connection failed. Check the OAuth client and redirect URI.");
+loadDashboard().then(loadHeartRate);
+setInterval(loadHeartRate, 10000);
+setInterval(updateCloudHeartStatus, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadHeartRate();
+});

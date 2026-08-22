@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090e0c">
+  <title>Pulseboard — Fitbit Air</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/bluetooth.css">
+</head>
+<body>
+  <div class="grain"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Pulseboard home"><span class="brand-mark">P</span><span>pulseboard</span></a>
+    <div class="top-actions">
+      <div class="sync-state"><span class="live-dot"></span><span id="syncText">Loading data</span></div>
+      <button class="mode-button" id="bluetoothButton" type="button" aria-pressed="false">Bluetooth live</button>
+      <button class="icon-button" id="refreshButton" aria-label="Refresh data">↻</button>
+      <a class="connect-button" id="connectButton" href="/auth/login">Connect Google</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="overview">
+      <div>
+        <p class="eyebrow" id="dateLabel">TODAY</p>
+        <h1>Overview</h1>
+      </div>
+      <div class="readiness-wrap">
+        <div class="readiness-ring" id="readinessRing"><span id="readinessScore">--</span><small>READY</small></div>
+        <div class="readiness-note"><span>Readiness</span><strong id="readinessLabel">Calculating</strong></div>
+      </div>
+    </section>
+
+    <section class="metric-grid" aria-label="Today's metrics">
+      <article class="metric-card mint">
+        <div class="card-top"><span class="metric-icon">♥</span><span>HEART</span><span class="trend" id="heartTrend">—</span></div>
+        <div class="metric-value"><strong id="heartValue">--</strong><span>bpm</span></div>
+        <p id="heartFreshness">Latest synced</p>
+        <div class="sparkline" id="heartSpark"></div>
+      </article>
+      <article class="metric-card coral">
+        <div class="card-top"><span class="metric-icon">☾</span><span>SLEEP</span><span class="trend" id="sleepTrend">—</span></div>
+        <div class="metric-value"><strong id="sleepValue">--</strong><span>hours</span></div>
+        <p id="sleepSub">Last night</p>
+        <div class="sleep-bar" id="sleepBar"></div>
+      </article>
+      <article class="metric-card yellow">
+        <div class="card-top"><span class="metric-icon">⌁</span><span>STEPS</span><span class="trend" id="stepsTrend">—</span></div>
+        <div class="metric-value"><strong id="stepsValue">--</strong><span>steps</span></div>
+        <p id="stepsSub">of 10,000 goal</p>
+        <div class="goal-track"><span id="stepsProgress"></span></div>
+      </article>
+    </section>
+
+    <section class="analytics-grid">
+      <article class="panel movement-panel">
+        <div class="panel-head">
+          <div><p class="eyebrow">14 DAY VIEW</p><h2>Movement</h2></div>
+          <div class="segmented" role="group" aria-label="Movement metric"><button class="active" data-series="steps">Steps</button><button data-series="distance">Miles</button><button data-series="calories">Energy</button></div>
+        </div>
+        <div class="big-stat"><strong id="movementAverage">--</strong><span id="movementUnit">daily average</span></div>
+        <div class="bar-chart" id="movementChart" aria-label="Movement chart"></div>
+      </article>
+
+      <article class="panel recovery-panel">
+        <div class="panel-head"><div><p class="eyebrow">RECOVERY</p><h2>Vital signals</h2></div><span class="pill">14 days</span></div>
+        <div class="vital-list">
+          <div class="vital-row"><span>HRV</span><div class="mini-chart" id="hrvChart"></div><strong id="hrvValue">-- <small>ms</small></strong></div>
+          <div class="vital-row"><span>SpO₂</span><div class="mini-chart" id="spo2Chart"></div><strong id="spo2Value">--<small>%</small></strong></div>
+          <div class="vital-row"><span>Resp.</span><div class="mini-chart" id="respChart"></div><strong id="respValue">-- <small>/min</small></strong></div>
+        </div>
+        <div class="recovery-message" id="recoveryMessage">Your recovery signals will appear here as the watch builds your baseline.</div>
+      </article>
+    </section>
+
+    <section class="bottom-grid">
+      <article class="panel sleep-panel">
+        <div class="panel-head"><div><p class="eyebrow">NIGHTLY PATTERN</p><h2>Sleep consistency</h2></div><strong id="sleepAverage">--</strong></div>
+        <div class="sleep-chart" id="sleepChart"></div>
+      </article>
+      <article class="panel device-panel">
+        <p class="eyebrow">CONNECTED DEVICE</p>
+        <div class="device-orbit"><div class="watch-face"><span id="watchTime">10:09</span><i></i><i></i><i></i></div></div>
+        <div class="device-info"><div><h2 id="deviceName">Fitbit Air</h2><p id="deviceSync">Waiting for sync</p></div><div class="battery"><span id="batteryLevel">--%</span><i><b id="batteryBar"></b></i></div></div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

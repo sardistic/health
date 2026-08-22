@@ -1,0 +1,16 @@
+{
+  "name": "fitbit-air-health-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private Google Health dashboard for Fitbit Air",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "check": "node --check server.js && node --check lib/health.js && node --check public/app.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
