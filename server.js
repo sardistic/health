@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoDashboard, demoHistory, fetchDashboard, fetchHistory, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHistoryDays } from "./lib/health.js";
+import { demoDashboard, demoHeartHistory, demoHistory, fetchDashboard, fetchHeartRateWindow, fetchHistory, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHeartHours, normalizeHistoryDays } from "./lib/health.js";
 import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -249,6 +249,27 @@ const server = http.createServer(async (req, res) => {
         ? await cachedPublicData("heart", 10000, () => fetchRecentHeartRate(session.accessToken))
         : await fetchRecentHeartRate(session.accessToken);
       return sendJson(res, 200, { heart, generatedAt: new Date().toISOString(), publicDashboard: session === ownerSession });
+    }
+    if (url.pathname === "/api/heart-history") {
+      const hours = normalizeHeartHours(url.searchParams.get("hours"));
+      const viewerSession = sessions.get(cookies(req).health_session);
+      let session = await readySession(viewerSession);
+      if (!session && viewerSession) sessions.delete(cookies(req).health_session);
+      if (!session) session = await readySession(ownerSession);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public heart-rate history is waiting for its owner to connect." });
+      const heart = !session
+        ? demoHeartHistory(hours)
+        : session === ownerSession
+          ? await cachedPublicData(`heart-history:${hours}`, 15000, () => fetchHeartRateWindow(session.accessToken, hours))
+          : await fetchHeartRateWindow(session.accessToken, hours);
+      return sendJson(res, 200, {
+        mode: session ? "live" : "demo",
+        hours,
+        generatedAt: new Date().toISOString(),
+        series: { heart },
+        unavailable: [],
+        publicDashboard: session === ownerSession
+      });
     }
     if (url.pathname === "/api/history") {
       const days = normalizeHistoryDays(url.searchParams.get("days"));

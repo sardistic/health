@@ -12,7 +12,9 @@ let renderedCloudHeartKey;
 let heartRefreshInFlight = false;
 const historyCache = new Map();
 let historyMetric = "steps";
-let historyDays = 30;
+let historyRange = "7d";
+let historyRefreshTimer;
+let historyRequestId = 0;
 
 const last = values => values.filter(value => Number.isFinite(value)).at(-1);
 const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
@@ -269,33 +271,52 @@ const historySpecs = {
   respiratory: { title: "Respiratory rate", subtitle: "Daily breathing-rate average", unit: "/min", digits: 1, kind: "line", series: "respiratory", value: item => item.value }
 };
 
+const historyRangeLabels = {
+  "1h": "LAST HOUR",
+  "6h": "LAST 6 HOURS",
+  "24h": "LAST 24 HOURS",
+  "7d": "7 DAY HISTORY",
+  "30d": "30 DAY HISTORY",
+  "90d": "90 DAY HISTORY"
+};
+
+function isHourlyHistory() {
+  return historyRange.endsWith("h");
+}
+
 function historyDate(item) {
   return item.date || item.time?.slice(0, 10) || "";
 }
 
 function renderHistory(data) {
   const spec = historySpecs[historyMetric];
-  const items = (data.series[spec.series] || []).filter(item => Number.isFinite(spec.value(item)));
-  const values = items.map(spec.value);
+  const allItems = (data.series[spec.series] || []).filter(item => Number.isFinite(spec.value(item)));
+  const allValues = allItems.map(spec.value);
   const title = $("#historyTitle");
   title.textContent = spec.title;
-  $("#historySubtitle").textContent = spec.subtitle;
-  $("#historyEyebrow").textContent = `${historyDays} DAY HISTORY`;
+  $("#historySubtitle").textContent = isHourlyHistory() ? "Raw timestamped BPM samples" : spec.subtitle;
+  $("#historyEyebrow").textContent = historyRangeLabels[historyRange];
   $("#historyNote").textContent = data.unavailable?.some(item => item.metric === spec.series)
     ? "Google Health did not grant this signal for the selected period."
-    : "Daily aggregates from Google Health; today may still be incomplete until the next Fitbit sync.";
-  if (!values.length) {
+    : isHourlyHistory()
+      ? "Raw samples use their measurement timestamps; the newest point still depends on the latest Fitbit sync."
+      : "Daily aggregates from Google Health; today may still be incomplete until the next Fitbit sync.";
+  if (!allValues.length) {
     $("#historyStats").innerHTML = "";
-    $("#historyChart").innerHTML = '<span class="history-empty">No daily history is available for this signal yet.</span>';
+    $("#historyChart").innerHTML = `<span class="history-empty">No ${isHourlyHistory() ? "synced BPM samples" : "daily history"} are available for this period yet.</span>`;
     return;
   }
 
-  const current = values.at(-1);
+  const current = allValues.at(-1);
   const stats = [
-    ["Latest", current], ["Average", average(values)], ["Low", Math.min(...values)], ["High", Math.max(...values)]
+    ["Latest", current], ["Average", average(allValues)], ["Low", Math.min(...allValues)], ["High", Math.max(...allValues)]
   ];
   $("#historyStats").innerHTML = stats.map(([label, value]) => `<div class="history-stat"><span>${label}</span><strong>${format(value, spec.digits)} <small>${spec.unit}</small></strong></div>`).join("");
 
+  const items = allItems.length > 480
+    ? allItems.filter((_, index) => index === allItems.length - 1 || index % Math.ceil(allItems.length / 480) === 0)
+    : allItems;
+  const values = items.map(spec.value);
   const width = 820, height = 330, pad = 30;
   const heartRange = historyMetric === "heart" ? items.flatMap(item => [item.min, item.max]).filter(Number.isFinite) : [];
   const domainValues = spec.kind === "bar" ? [0, ...values] : [...values, ...heartRange];
@@ -306,7 +327,10 @@ function renderHistory(data) {
   const labels = [0, Math.floor((items.length - 1) / 2), items.length - 1].filter((value, index, all) => all.indexOf(value) === index);
   const labelSvg = labels.map(index => {
     const [x] = points[index];
-    const value = new Date(`${historyDate(items[index])}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const pointTime = isHourlyHistory() ? new Date(items[index].time) : new Date(`${historyDate(items[index])}T12:00:00`);
+    const value = isHourlyHistory()
+      ? pointTime.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+      : pointTime.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return `<text x="${x}" y="322" text-anchor="${index === 0 ? "start" : index === items.length - 1 ? "end" : "middle"}">${value}</text>`;
   }).join("");
 
@@ -329,32 +353,49 @@ function renderHistory(data) {
     const [lastX, lastY] = points.at(-1);
     marks = `${range}<path class="line" d="${line}"/><circle class="dot" cx="${lastX}" cy="${lastY}" r="4"/>`;
   }
-  $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${spec.title}, ${historyDays} day chart">${marks}${labelSvg}</svg>`;
+  $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${spec.title}, ${historyRangeLabels[historyRange].toLowerCase()} chart">${marks}${labelSvg}</svg>`;
 }
 
-async function loadHistory() {
-  const cacheKey = String(historyDays);
-  $("#historyChart").innerHTML = '<span class="history-loading">Loading daily history…</span>';
+async function loadHistory(silent = false) {
+  const requestId = ++historyRequestId;
+  const requestedRange = historyRange;
+  const hourly = requestedRange.endsWith("h");
+  clearTimeout(historyRefreshTimer);
+  const cacheKey = requestedRange;
+  if (!silent) $("#historyChart").innerHTML = `<span class="history-loading">Loading ${hourly ? "BPM samples" : "daily history"}…</span>`;
   try {
-    let data = historyCache.get(cacheKey);
+    let data = hourly ? null : historyCache.get(cacheKey);
     if (!data) {
-      const response = await fetch(`/api/history?days=${historyDays}`);
+      const response = await fetch(hourly
+        ? `/api/heart-history?hours=${Number.parseInt(requestedRange, 10)}`
+        : `/api/history?days=${Number.parseInt(requestedRange, 10)}`);
       data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load health history");
       historyCache.set(cacheKey, data);
     }
+    if (requestId !== historyRequestId) return;
     renderHistory(data);
   } catch (error) {
+    if (requestId !== historyRequestId) return;
     const message = document.createElement("span");
     message.className = "history-empty";
     message.textContent = error.message;
     $("#historyChart").replaceChildren(message);
     $("#historyStats").innerHTML = "";
+  } finally {
+    if (requestId === historyRequestId && hourly && $("#historyDialog").open) {
+      historyRefreshTimer = setTimeout(() => loadHistory(true), 15000);
+    }
   }
 }
 
 function openHistory(metric) {
   historyMetric = metric === "movement" ? movementMetric : metric;
+  historyRange = historyMetric === "heart" ? "1h" : "7d";
+  $$('[data-history-range]').forEach(button => {
+    button.hidden = button.hasAttribute("data-heart-only") && historyMetric !== "heart";
+    button.classList.toggle("active", button.dataset.historyRange === historyRange);
+  });
   const dialog = $("#historyDialog");
   if (!dialog.open) dialog.showModal();
   loadHistory();
@@ -405,15 +446,21 @@ $$('[data-detail]').forEach(element => {
     openHistory(element.dataset.detail);
   });
 });
-$$('[data-history-days]').forEach(button => button.addEventListener("click", () => {
-  historyDays = Number(button.dataset.historyDays);
-  $$('[data-history-days]').forEach(item => item.classList.toggle("active", item === button));
+$$('[data-history-range]').forEach(button => button.addEventListener("click", () => {
+  historyRange = button.dataset.historyRange;
+  $$('[data-history-range]').forEach(item => item.classList.toggle("active", item === button));
   loadHistory();
 }));
-$("#historyClose").addEventListener("click", () => $("#historyDialog").close());
+function closeHistory() {
+  clearTimeout(historyRefreshTimer);
+  $("#historyDialog").close();
+}
+
+$("#historyClose").addEventListener("click", closeHistory);
 $("#historyDialog").addEventListener("click", event => {
-  if (event.target === $("#historyDialog")) $("#historyDialog").close();
+  if (event.target === $("#historyDialog")) closeHistory();
 });
+$("#historyDialog").addEventListener("close", () => clearTimeout(historyRefreshTimer));
 $("#refreshButton").addEventListener("click", async () => {
   historyCache.clear();
   await loadDashboard();

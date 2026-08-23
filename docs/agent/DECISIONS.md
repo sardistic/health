@@ -14,7 +14,7 @@
 - Serve the owner's complete dashboard metrics to unauthenticated visitors when `PUBLIC_DASHBOARD=true`; keep demo data disabled while that public mode is waiting for owner setup.
 - Persist only the OAuth refresh token and stable Google subject needed to maintain the public feed. Encrypt the persisted record with AES-256-GCM using a deployment-only key and never expose Google identity or OAuth credentials through public API responses.
 - Let the first successful Google OAuth connection claim the public feed, and accept later replacements only from the same stable Google account subject.
-- Cache full-dashboard reads for 60 seconds and heart-rate reads for 10 seconds so public traffic does not multiply Google Health API calls.
+- Cache full-dashboard reads for 60 seconds, current heart-rate reads for 10 seconds, and raw 1/6/24-hour heart-history reads for 15 seconds so public traffic does not multiply Google Health API calls.
 
 ## 2026-08-22 — Windscape ambient theme
 

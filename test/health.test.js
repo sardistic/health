@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, demoDashboard, demoHistory, heartRollupSeries, heartSamples, HEALTH_SCOPES, normalizeHistoryDays } from "../lib/health.js";
+import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, HEALTH_SCOPES, normalizeHeartHours, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -25,8 +25,17 @@ test("dateKey emits an API date", () => {
 test("history periods are limited to supported views", () => {
   assert.equal(normalizeHistoryDays("90"), 90);
   assert.equal(normalizeHistoryDays("30"), 30);
+  assert.equal(normalizeHistoryDays("7"), 7);
   assert.equal(normalizeHistoryDays("365"), 30);
   assert.equal(demoHistory(90).series.steps.length, 90);
+});
+
+test("short heart-rate windows are constrained and timestamped", () => {
+  assert.equal(normalizeHeartHours("6"), 6);
+  assert.equal(normalizeHeartHours("48"), 1);
+  const samples = demoHeartHistory(1);
+  assert.equal(samples.length, 12);
+  assert.ok(samples.every(sample => sample.time && Number.isFinite(sample.value)));
 });
 
 test("daily heart rollups preserve average and range", () => {

@@ -47,9 +47,10 @@
 .history-head h2 { margin: 4px 0 7px; font-size: clamp(30px, 5vw, 54px); font-weight: 500; }
 .history-head p { margin: 0; color: rgba(233, 241, 235, .62); }
 .history-close { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: inherit; font-size: 27px; cursor: pointer; }
-.history-controls { display: inline-flex; gap: 4px; margin: 28px 0 20px; padding: 4px; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: rgba(0,0,0,.18); }
+.history-controls { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 28px 0 20px; padding: 4px; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: rgba(0,0,0,.18); }
 .history-controls button { padding: 8px 15px; border: 0; border-radius: 999px; background: transparent; color: rgba(233,241,235,.62); cursor: pointer; }
 .history-controls button.active { background: #b8e8c8; color: #09120f; }
+.history-controls button[hidden] { display: none; }
 .history-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .history-stat { padding: 13px 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 13px; background: rgba(255,255,255,.035); }
 .history-stat span { display: block; color: rgba(233,241,235,.52); font-size: 10px; letter-spacing: .11em; text-transform: uppercase; }
