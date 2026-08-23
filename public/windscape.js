@@ -20,7 +20,10 @@
 
   const WORLD_HEIGHT = 240;
   const MODEST_DEVICE = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 4 || matchMedia("(max-width: 760px)").matches;
-  const FRAME_INTERVAL = 1000 / (MODEST_DEVICE ? 20 : 30);
+  /* Ambient motion should never compete with foreground media. Twelve FPS
+     still reads as intentional pixel animation, while modest devices get a
+     lighter eight-frame budget. The loop stops entirely when unfocused. */
+  const FRAME_INTERVAL = 1000 / (MODEST_DEVICE ? 8 : 12);
   const TAU = Math.PI * 2;
   const NOON = 12.65;
   const DAY_HALF = 6.75;
@@ -253,6 +256,7 @@
     skyImage: null,
     grainPattern: null,
     grainTimer: 0,
+    glowTimer: 0,
     grainX: 0,
     grainY: 0,
     birdTimer: 9,
@@ -3035,12 +3039,16 @@
        and drops everything else, then it is blurred back up. */
     const gw = glowCanvas.width;
     const gh = glowCanvas.height;
-    glowCtx.globalCompositeOperation = "copy";
-    glowCtx.imageSmoothingEnabled = true;
-    glowCtx.drawImage(world, 0, 0, gw, gh);
-    glowCtx.globalCompositeOperation = "multiply";
-    glowCtx.drawImage(glowCanvas, 0, 0);
-    glowCtx.globalCompositeOperation = "source-over";
+    state.glowTimer -= dt;
+    if (state.glowTimer <= 0) {
+      state.glowTimer = 0.2;
+      glowCtx.globalCompositeOperation = "copy";
+      glowCtx.imageSmoothingEnabled = true;
+      glowCtx.drawImage(world, 0, 0, gw, gh);
+      glowCtx.globalCompositeOperation = "multiply";
+      glowCtx.drawImage(glowCanvas, 0, 0);
+      glowCtx.globalCompositeOperation = "source-over";
+    }
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -3076,7 +3084,7 @@
 
     state.skyTimer -= rawDt;
     if (state.skyTimer <= 0) {
-      state.skyTimer = 0.18;
+      state.skyTimer = 0.75;
       buildSky();
     }
 
@@ -3153,14 +3161,20 @@
     updatePointer(event);
     addGust(state.pointer.x, state.pointer.y, 1.25);
   });
-  document.addEventListener("visibilitychange", () => {
-    state.running = !document.hidden;
-    if (state.running) {
+  function updateRunState() {
+    const shouldRun = !document.hidden && document.hasFocus();
+    if (state.running === shouldRun) return;
+    state.running = shouldRun;
+    if (shouldRun) {
       state.lastTime = performance.now();
       state.lastPaint = 0;
       requestAnimationFrame(render);
     }
-  });
+  }
+
+  document.addEventListener("visibilitychange", updateRunState);
+  addEventListener("focus", updateRunState);
+  addEventListener("blur", updateRunState);
 
   window.windscape = {
     setTime(hour) {
@@ -3225,7 +3239,7 @@
         aurora: state.auroraSettled,
         rainbow: state.rainbow,
         moonPhase: state.moonPhase,
-        targetFps: state.reducedMotion ? 1 : Math.round(1000 / FRAME_INTERVAL),
+        targetFps: state.running ? state.reducedMotion ? 1 : Math.round(1000 / FRAME_INTERVAL) : 0,
       };
     },
   };
@@ -3243,5 +3257,6 @@
   if (WEATHER[preview.get("weather")]) setWeather(preview.get("weather"), true);
   if (preview.get("aurora") === "1") state.auroraNight = true;
   buildSky();
-  requestAnimationFrame(render);
+  state.running = !document.hidden && document.hasFocus();
+  if (state.running) requestAnimationFrame(render);
 })();

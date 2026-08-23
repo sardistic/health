@@ -21,3 +21,4 @@
 - Reuse the locally authored Wind over the Foothills canvas and terrain plate as a fixed ambient layer behind Health.
 - Pin the canvas time to the visitor's local wall clock and pause its accelerated clock; keep autonomous weather animation active.
 - Expose the scene's daylight, night, golden-hour, weather, and sky values as CSS custom properties so dashboard surfaces respond to the same atmospheric model while preserving readable contrast.
+- Treat Windscape as decorative and subordinate to foreground media: stop its render loop whenever the Health window is hidden or unfocused, cap focused animation at 12 FPS (8 FPS on modest/mobile hardware), and keep health-data polling independent of canvas activity.
