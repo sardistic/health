@@ -294,12 +294,12 @@ function renderHistory(data) {
   const allValues = allItems.map(spec.value);
   const title = $("#historyTitle");
   title.textContent = spec.title;
-  $("#historySubtitle").textContent = isHourlyHistory() ? "Raw timestamped BPM samples" : spec.subtitle;
+  $("#historySubtitle").textContent = isHourlyHistory() ? "Time-windowed BPM average and range" : spec.subtitle;
   $("#historyEyebrow").textContent = historyRangeLabels[historyRange];
   $("#historyNote").textContent = data.unavailable?.some(item => item.metric === spec.series)
     ? "Google Health did not grant this signal for the selected period."
     : isHourlyHistory()
-      ? "Raw samples use their measurement timestamps; the newest point still depends on the latest Fitbit sync."
+      ? "One-minute buckets are used for 1h, five-minute buckets for 6h, and fifteen-minute buckets for 24h; freshness still depends on Fitbit sync."
       : "Daily aggregates from Google Health; today may still be incomplete until the next Fitbit sync.";
   if (!allValues.length) {
     $("#historyStats").innerHTML = "";
@@ -308,8 +308,13 @@ function renderHistory(data) {
   }
 
   const current = allValues.at(-1);
+  const rangeLows = allItems.map(item => item.min).filter(Number.isFinite);
+  const rangeHighs = allItems.map(item => item.max).filter(Number.isFinite);
   const stats = [
-    ["Latest", current], ["Average", average(allValues)], ["Low", Math.min(...allValues)], ["High", Math.max(...allValues)]
+    ["Latest", current],
+    ["Average", average(allValues)],
+    ["Low", rangeLows.length ? Math.min(...rangeLows) : Math.min(...allValues)],
+    ["High", rangeHighs.length ? Math.max(...rangeHighs) : Math.max(...allValues)]
   ];
   $("#historyStats").innerHTML = stats.map(([label, value]) => `<div class="history-stat"><span>${label}</span><strong>${format(value, spec.digits)} <small>${spec.unit}</small></strong></div>`).join("");
 

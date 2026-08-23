@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, HEALTH_SCOPES, normalizeHeartHours, normalizeHistoryDays } from "../lib/health.js";
+import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartHours, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -34,8 +34,17 @@ test("short heart-rate windows are constrained and timestamped", () => {
   assert.equal(normalizeHeartHours("6"), 6);
   assert.equal(normalizeHeartHours("48"), 1);
   const samples = demoHeartHistory(1);
-  assert.equal(samples.length, 12);
+  assert.equal(samples.length, 60);
   assert.ok(samples.every(sample => sample.time && Number.isFinite(sample.value)));
+});
+
+test("physical-time heart rollups preserve timestamps and ranges", () => {
+  const response = { rollupDataPoints: [{
+    startTime: "2026-08-22T10:00:00Z",
+    endTime: "2026-08-22T10:01:00Z",
+    heartRate: { beatsPerMinuteAvg: 75, beatsPerMinuteMin: 68, beatsPerMinuteMax: 91 }
+  }] };
+  assert.deepEqual(heartWindowSeries(response), [{ time: "2026-08-22T10:00:00Z", value: 75, min: 68, max: 91 }]);
 });
 
 test("daily heart rollups preserve average and range", () => {
