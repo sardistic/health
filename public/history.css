@@ -31,7 +31,9 @@
 
 .history-dialog {
   width: min(920px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
   max-height: min(780px, calc(100dvh - 28px));
+  box-sizing: border-box;
   padding: 0;
   color: #e9f1eb;
   background: rgba(8, 15, 13, .96);
@@ -42,32 +44,63 @@
 }
 
 .history-dialog::backdrop { background: rgba(2, 6, 5, .76); }
-.history-shell { padding: clamp(22px, 4vw, 42px); }
+.history-shell { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; padding: clamp(22px, 4vw, 42px); overflow: hidden; }
 .history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.history-head > div { min-width: 0; }
 .history-head h2 { margin: 4px 0 7px; font-size: clamp(30px, 5vw, 54px); font-weight: 500; }
 .history-head p { margin: 0; color: rgba(233, 241, 235, .62); }
 .history-close { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: inherit; font-size: 27px; cursor: pointer; }
-.history-controls { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 28px 0 20px; padding: 4px; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: rgba(0,0,0,.18); }
-.history-controls button { padding: 8px 15px; border: 0; border-radius: 999px; background: transparent; color: rgba(233,241,235,.62); cursor: pointer; }
+.history-controls { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 4px; margin: 28px 0 20px; padding: 4px; border: 1px solid rgba(255,255,255,.1); border-radius: 22px; background: rgba(0,0,0,.18); }
+.history-controls button { flex: 1 1 70px; padding: 8px 10px; border: 0; border-radius: 999px; background: transparent; color: rgba(233,241,235,.62); cursor: pointer; }
 .history-controls button.active { background: #b8e8c8; color: #09120f; }
 .history-controls button[hidden] { display: none; }
 .history-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.history-stats.heart { display: block; }
 .history-stat { padding: 13px 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 13px; background: rgba(255,255,255,.035); }
 .history-stat span { display: block; color: rgba(233,241,235,.52); font-size: 10px; letter-spacing: .11em; text-transform: uppercase; }
 .history-stat strong { display: block; margin-top: 5px; font-size: clamp(18px, 3vw, 28px); font-weight: 500; }
-.history-chart { min-height: 330px; border: 1px solid rgba(255,255,255,.09); border-radius: 16px; background: linear-gradient(rgba(184,232,200,.035), transparent), repeating-linear-gradient(to bottom, transparent 0, transparent 24.5%, rgba(255,255,255,.06) 25%); overflow: hidden; }
+.history-heart-summary { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 7px 2px 3px; }
+.history-heart-summary > div > strong { display: block; font-size: clamp(38px, 7vw, 66px); font-weight: 440; line-height: .95; letter-spacing: -.055em; }
+.history-heart-summary strong small { font-size: .34em; letter-spacing: 0; }
+.history-heart-summary p { margin: 12px 0 0; color: rgba(233,241,235,.58); }
+.history-heart-summary dl { display: grid; grid-template-columns: repeat(2, auto); gap: 8px 22px; margin: 0; }
+.history-heart-summary dt { color: rgba(233,241,235,.45); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.history-heart-summary dd { margin: 2px 0 0; font-size: 20px; }
+.history-chart { min-height: 330px; border: 1px solid rgba(255,255,255,.09); border-radius: 16px; background: #0b100e; overflow: hidden; }
 .history-chart svg { display: block; width: 100%; height: 330px; overflow: visible; }
 .history-chart .range { fill: rgba(123, 210, 157, .13); }
 .history-chart .line { fill: none; stroke: #9ce0b6; stroke-width: 2.2; vector-effect: non-scaling-stroke; }
 .history-chart .bar { fill: rgba(132, 221, 168, .68); }
 .history-chart .dot { fill: #d9f7e4; }
 .history-chart text { fill: rgba(233,241,235,.5); font: 11px system-ui, sans-serif; }
+.history-chart .axis-label { fill: rgba(233,241,235,.72); font-size: 12px; }
+.history-chart .time-tick { stroke: rgba(233,241,235,.35); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.history-chart .heart-whisker { stroke: rgba(218,230,222,.15); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.history-chart .zone-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 8; vector-effect: non-scaling-stroke; }
+.history-chart .zone-light { stroke: #39c6f3; }
+.history-chart .zone-moderate { stroke: #55d47b; }
+.history-chart .zone-vigorous { stroke: #ffb62e; }
+.history-chart .zone-peak { stroke: #ec6c68; }
+.history-chart .heart-trace { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.history-chart .heart-hit { fill: transparent; cursor: crosshair; }
+.zone-legend { display: flex; flex-wrap: wrap; gap: 12px 26px; padding: 16px 4px 3px; color: rgba(233,241,235,.72); font-size: 13px; }
+.zone-legend[hidden] { display: none; }
+.zone-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.zone-legend i { width: 10px; height: 10px; border-radius: 50%; }
+.zone-legend .light { background: #39c6f3; }
+.zone-legend .moderate { background: #55d47b; }
+.zone-legend .vigorous { background: #ffb62e; }
+.zone-legend .peak { background: #ec6c68; }
 .history-loading, .history-empty { display: grid; place-items: center; min-height: 330px; color: rgba(233,241,235,.5); }
 .history-note { margin: 15px 2px 0; color: rgba(233,241,235,.48); font-size: 12px; }
 
 @media (max-width: 620px) {
   .history-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .history-chart, .history-chart svg, .history-loading, .history-empty { min-height: 260px; height: 260px; }
+  .history-heart-summary { align-items: flex-start; flex-direction: column; }
+  .history-heart-summary dl { display: flex; gap: 24px; }
+  .history-chart text { font-size: 22px; }
+  .history-chart .axis-label { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .drilldown { transition: none; } }

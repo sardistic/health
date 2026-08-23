@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/bluetooth.css">
   <link rel="stylesheet" href="/ambient.css">
-  <link rel="stylesheet" href="/history.css?v=2">
+  <link rel="stylesheet" href="/history.css?v=3">
 </head>
 <body>
   <div class="ambient-world" aria-hidden="true">
@@ -120,6 +120,7 @@
       </div>
       <div class="history-stats" id="historyStats" aria-live="polite"></div>
       <div class="history-chart" id="historyChart" aria-label="Historical health chart"><span class="history-loading">Loading history…</span></div>
+      <div class="zone-legend" id="historyLegend" hidden></div>
       <p class="history-note" id="historyNote">Daily aggregates from Google Health. Open a metric to load its longer history.</p>
     </div>
   </dialog>
@@ -127,6 +128,6 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="/windscape.js?v=4"></script>
   <script src="/theme-cycle.js"></script>
-  <script type="module" src="/app.js?v=6"></script>
+  <script type="module" src="/app.js?v=7"></script>
 </body>
 </html>

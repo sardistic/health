@@ -280,6 +280,13 @@ const historyRangeLabels = {
   "90d": "90 DAY HISTORY"
 };
 
+const heartZones = [
+  { key: "light", label: "Light", min: 30, color: "#39c6f3" },
+  { key: "moderate", label: "Moderate", min: 110, color: "#55d47b" },
+  { key: "vigorous", label: "Vigorous", min: 135, color: "#ffb62e" },
+  { key: "peak", label: "Peak", min: 166, color: "#ec6c68" }
+];
+
 function isHourlyHistory() {
   return historyRange.endsWith("h");
 }
@@ -288,8 +295,69 @@ function historyDate(item) {
   return item.date || item.time?.slice(0, 10) || "";
 }
 
+function heartZone(value) {
+  return [...heartZones].reverse().find(zone => value >= zone.min) || heartZones[0];
+}
+
+function renderHeartChart(items, data) {
+  const width = 820, height = 350;
+  const left = 18, right = 64, top = 20, bottom = 48;
+  const plotWidth = width - left - right, plotHeight = height - top - bottom;
+  const lows = items.map(item => item.min ?? item.value).filter(Number.isFinite);
+  const highs = items.map(item => item.max ?? item.value).filter(Number.isFinite);
+  const dataMin = Math.min(...lows), dataMax = Math.max(...highs);
+  const yMin = Math.min(30, Math.floor((dataMin - 8) / 10) * 10);
+  const yMax = Math.max(190, Math.ceil((dataMax + 10) / 10) * 10);
+  const yFor = value => top + (yMax - value) / Math.max(yMax - yMin, 1) * plotHeight;
+
+  const hourly = isHourlyHistory();
+  const rangeAmount = Number.parseInt(historyRange, 10);
+  const endTime = Date.parse(data.generatedAt) || Date.now();
+  const startTime = endTime - rangeAmount * (hourly ? 3600000 : 86400000);
+  const itemTime = item => Date.parse(item.time || `${item.date}T12:00:00`);
+  const xForTime = time => left + Math.max(0, Math.min(1, (time - startTime) / Math.max(endTime - startTime, 1))) * plotWidth;
+  const points = items.map(item => ({ item, time: itemTime(item), x: xForTime(itemTime(item)), y: yFor(item.value) }));
+
+  const zoneLines = heartZones.map(zone => zone.min).filter(value => value >= yMin && value <= yMax).map(value => {
+    const zone = heartZone(value);
+    const y = yFor(value);
+    return `<line class="zone-line zone-${zone.key}" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"/>`;
+  }).join("");
+
+  const yLabels = [yMax, 166, 135, 110, yMin].filter((value, index, all) => value >= yMin && value <= yMax && all.indexOf(value) === index)
+    .map(value => `<text class="axis-label" x="${width - 10}" y="${yFor(value) + 4}" text-anchor="end">${value}</text>`).join("");
+
+  const whiskers = points.map(({ item, x }) => `<line class="heart-whisker" x1="${x}" y1="${yFor(item.max ?? item.value)}" x2="${x}" y2="${yFor(item.min ?? item.value)}"/>`).join("");
+  const expectedGap = hourly ? { "1h": 60000, "6h": 300000, "24h": 900000 }[historyRange] : 86400000;
+  const segments = points.slice(1).map((point, index) => {
+    const previous = points[index];
+    if (!Number.isFinite(point.time) || !Number.isFinite(previous.time) || point.time - previous.time > expectedGap * 2.5) return "";
+    const zone = heartZone((point.item.value + previous.item.value) / 2);
+    return `<line class="heart-trace zone-${zone.key}" x1="${previous.x}" y1="${previous.y}" x2="${point.x}" y2="${point.y}"/>`;
+  }).join("");
+
+  const labelCount = hourly ? historyRange === "24h" ? 6 : 4 : 3;
+  const xLabels = Array.from({ length: labelCount }, (_, index) => {
+    const ratio = index / Math.max(labelCount - 1, 1);
+    const time = startTime + ratio * (endTime - startTime);
+    const x = left + ratio * plotWidth;
+    const label = hourly
+      ? new Date(time).toLocaleTimeString(undefined, { hour: "numeric", minute: historyRange === "1h" ? "2-digit" : undefined })
+      : new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return `<line class="time-tick" x1="${x}" y1="${height - bottom + 8}" x2="${x}" y2="${height - bottom + 15}"/><text x="${x}" y="${height - 10}" text-anchor="${index === 0 ? "start" : index === labelCount - 1 ? "end" : "middle"}">${label}</text>`;
+  }).join("");
+
+  const hitTargets = points.map(({ item, x, y }) => {
+    const label = new Date(item.time || `${item.date}T12:00:00`).toLocaleString();
+    return `<circle class="heart-hit" cx="${x}" cy="${y}" r="8"><title>${label}: ${format(item.value)} bpm average, ${format(item.min ?? item.value)}–${format(item.max ?? item.value)} bpm</title></circle>`;
+  }).join("");
+
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Heart rate, ${historyRangeLabels[historyRange].toLowerCase()} chart">${zoneLines}${yLabels}${whiskers}${segments}${hitTargets}${xLabels}</svg>`;
+}
+
 function renderHistory(data) {
   const spec = historySpecs[historyMetric];
+  $("#historyStats").classList.toggle("heart", historyMetric === "heart");
   const allItems = (data.series[spec.series] || []).filter(item => Number.isFinite(spec.value(item)));
   const allValues = allItems.map(spec.value);
   const title = $("#historyTitle");
@@ -304,24 +372,33 @@ function renderHistory(data) {
   if (!allValues.length) {
     $("#historyStats").innerHTML = "";
     $("#historyChart").innerHTML = `<span class="history-empty">No ${isHourlyHistory() ? "synced BPM samples" : "daily history"} are available for this period yet.</span>`;
+    $("#historyLegend").hidden = true;
     return;
   }
 
   const current = allValues.at(-1);
   const rangeLows = allItems.map(item => item.min).filter(Number.isFinite);
   const rangeHighs = allItems.map(item => item.max).filter(Number.isFinite);
-  const stats = [
-    ["Latest", current],
-    ["Average", average(allValues)],
-    ["Low", rangeLows.length ? Math.min(...rangeLows) : Math.min(...allValues)],
-    ["High", rangeHighs.length ? Math.max(...rangeHighs) : Math.max(...allValues)]
-  ];
-  $("#historyStats").innerHTML = stats.map(([label, value]) => `<div class="history-stat"><span>${label}</span><strong>${format(value, spec.digits)} <small>${spec.unit}</small></strong></div>`).join("");
+  const low = rangeLows.length ? Math.min(...rangeLows) : Math.min(...allValues);
+  const high = rangeHighs.length ? Math.max(...rangeHighs) : Math.max(...allValues);
+  if (historyMetric === "heart") {
+    $("#historyStats").innerHTML = `<div class="history-heart-summary"><div><strong>${format(low)}–${format(high)} <small>bpm</small></strong><p>Range for ${historyRangeLabels[historyRange].toLowerCase()}</p></div><dl><div><dt>Average</dt><dd>${format(average(allValues))} bpm</dd></div><div><dt>Latest</dt><dd>${format(current)} bpm</dd></div></dl></div>`;
+  } else {
+    const stats = [["Latest", current], ["Average", average(allValues)], ["Low", low], ["High", high]];
+    $("#historyStats").innerHTML = stats.map(([label, value]) => `<div class="history-stat"><span>${label}</span><strong>${format(value, spec.digits)} <small>${spec.unit}</small></strong></div>`).join("");
+  }
 
   const items = allItems.length > 480
     ? allItems.filter((_, index) => index === allItems.length - 1 || index % Math.ceil(allItems.length / 480) === 0)
     : allItems;
   const values = items.map(spec.value);
+  if (historyMetric === "heart") {
+    $("#historyChart").innerHTML = renderHeartChart(items, data);
+    $("#historyLegend").innerHTML = heartZones.map(zone => `<span><i class="${zone.key}"></i>${zone.label}</span>`).join("");
+    $("#historyLegend").hidden = false;
+    return;
+  }
+  $("#historyLegend").hidden = true;
   const width = 820, height = 330, pad = 30;
   const heartRange = historyMetric === "heart" ? items.flatMap(item => [item.min, item.max]).filter(Number.isFinite) : [];
   const domainValues = spec.kind === "bar" ? [0, ...values] : [...values, ...heartRange];
@@ -358,7 +435,7 @@ function renderHistory(data) {
     const [lastX, lastY] = points.at(-1);
     marks = `${range}<path class="line" d="${line}"/><circle class="dot" cx="${lastX}" cy="${lastY}" r="4"/>`;
   }
-  $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${spec.title}, ${historyRangeLabels[historyRange].toLowerCase()} chart">${marks}${labelSvg}</svg>`;
+  $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${spec.title}, ${historyRangeLabels[historyRange].toLowerCase()} chart">${marks}${labelSvg}</svg>`;
 }
 
 async function loadHistory(silent = false) {
@@ -367,7 +444,10 @@ async function loadHistory(silent = false) {
   const hourly = requestedRange.endsWith("h");
   clearTimeout(historyRefreshTimer);
   const cacheKey = requestedRange;
-  if (!silent) $("#historyChart").innerHTML = `<span class="history-loading">Loading ${hourly ? "BPM samples" : "daily history"}…</span>`;
+  if (!silent) {
+    $("#historyChart").innerHTML = `<span class="history-loading">Loading ${hourly ? "BPM samples" : "daily history"}…</span>`;
+    $("#historyLegend").hidden = true;
+  }
   try {
     let data = hourly ? null : historyCache.get(cacheKey);
     if (!data) {
@@ -387,6 +467,7 @@ async function loadHistory(silent = false) {
     message.textContent = error.message;
     $("#historyChart").replaceChildren(message);
     $("#historyStats").innerHTML = "";
+    $("#historyLegend").hidden = true;
   } finally {
     if (requestId === historyRequestId && hourly && $("#historyDialog").open) {
       historyRefreshTimer = setTimeout(() => loadHistory(true), 15000);
@@ -476,7 +557,11 @@ $("#bluetoothButton").addEventListener("click", connectBluetooth);
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add your Google OAuth credentials to .env, then restart the app.");
 if (query.get("auth") === "failed") toast("Google connection failed. Check the OAuth client and redirect URI.");
-loadDashboard().then(loadHeartRate);
+loadDashboard().then(async () => {
+  await loadHeartRate();
+  const detail = query.get("detail");
+  if (historySpecs[detail]) openHistory(detail);
+});
 setInterval(loadHeartRate, 10000);
 setInterval(updateCloudHeartStatus, 1000);
 document.addEventListener("visibilitychange", () => {
