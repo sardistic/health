@@ -10,6 +10,9 @@ let cloudHeartLatestAt;
 let cloudHeartCheckedAt;
 let renderedCloudHeartKey;
 let heartRefreshInFlight = false;
+const historyCache = new Map();
+let historyMetric = "steps";
+let historyDays = 30;
 
 const last = values => values.filter(value => Number.isFinite(value)).at(-1);
 const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
@@ -255,6 +258,108 @@ function toast(message) {
   setTimeout(() => $("#toast").classList.remove("show"), 3500);
 }
 
+const historySpecs = {
+  heart: { title: "Heart rate", subtitle: "Daily resting range and average", unit: "bpm", digits: 0, kind: "line", series: "heart", value: item => item.value },
+  sleep: { title: "Sleep", subtitle: "Nightly sleep duration", unit: "hours", digits: 1, kind: "bar", series: "sleep", value: item => item.minutes / 60 },
+  steps: { title: "Steps", subtitle: "Daily movement volume", unit: "steps", digits: 0, kind: "bar", series: "steps", value: item => item.value },
+  distance: { title: "Distance", subtitle: "Daily walking and running distance", unit: "miles", digits: 1, kind: "bar", series: "distance", value: item => item.value },
+  calories: { title: "Active energy", subtitle: "Daily active energy burned", unit: "kcal", digits: 0, kind: "bar", series: "calories", value: item => item.value },
+  hrv: { title: "Heart-rate variability", subtitle: "Daily overnight HRV", unit: "ms", digits: 0, kind: "line", series: "hrv", value: item => item.value },
+  spo2: { title: "Oxygen saturation", subtitle: "Daily oxygen saturation average", unit: "%", digits: 1, kind: "line", series: "spo2", value: item => item.value },
+  respiratory: { title: "Respiratory rate", subtitle: "Daily breathing-rate average", unit: "/min", digits: 1, kind: "line", series: "respiratory", value: item => item.value }
+};
+
+function historyDate(item) {
+  return item.date || item.time?.slice(0, 10) || "";
+}
+
+function renderHistory(data) {
+  const spec = historySpecs[historyMetric];
+  const items = (data.series[spec.series] || []).filter(item => Number.isFinite(spec.value(item)));
+  const values = items.map(spec.value);
+  const title = $("#historyTitle");
+  title.textContent = spec.title;
+  $("#historySubtitle").textContent = spec.subtitle;
+  $("#historyEyebrow").textContent = `${historyDays} DAY HISTORY`;
+  $("#historyNote").textContent = data.unavailable?.some(item => item.metric === spec.series)
+    ? "Google Health did not grant this signal for the selected period."
+    : "Daily aggregates from Google Health; today may still be incomplete until the next Fitbit sync.";
+  if (!values.length) {
+    $("#historyStats").innerHTML = "";
+    $("#historyChart").innerHTML = '<span class="history-empty">No daily history is available for this signal yet.</span>';
+    return;
+  }
+
+  const current = values.at(-1);
+  const stats = [
+    ["Latest", current], ["Average", average(values)], ["Low", Math.min(...values)], ["High", Math.max(...values)]
+  ];
+  $("#historyStats").innerHTML = stats.map(([label, value]) => `<div class="history-stat"><span>${label}</span><strong>${format(value, spec.digits)} <small>${spec.unit}</small></strong></div>`).join("");
+
+  const width = 820, height = 330, pad = 30;
+  const heartRange = historyMetric === "heart" ? items.flatMap(item => [item.min, item.max]).filter(Number.isFinite) : [];
+  const domainValues = spec.kind === "bar" ? [0, ...values] : [...values, ...heartRange];
+  const domainMin = Math.min(...domainValues), domainMax = Math.max(...domainValues), domainSpan = domainMax - domainMin || 1;
+  const xFor = index => pad + index / Math.max(values.length - 1, 1) * (width - pad * 2);
+  const yFor = value => pad + (domainMax - value) / domainSpan * (height - pad * 2);
+  const points = values.map((value, index) => [xFor(index), yFor(value)]);
+  const labels = [0, Math.floor((items.length - 1) / 2), items.length - 1].filter((value, index, all) => all.indexOf(value) === index);
+  const labelSvg = labels.map(index => {
+    const [x] = points[index];
+    const value = new Date(`${historyDate(items[index])}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return `<text x="${x}" y="322" text-anchor="${index === 0 ? "start" : index === items.length - 1 ? "end" : "middle"}">${value}</text>`;
+  }).join("");
+
+  let marks;
+  if (spec.kind === "bar") {
+    const barWidth = Math.max(2, (width - pad * 2) / values.length * .68);
+    const baseline = height - pad;
+    marks = points.map(([x, y]) => `<rect class="bar" x="${x - barWidth / 2}" y="${y}" width="${barWidth}" height="${Math.max(2, baseline - y)}" rx="${Math.min(3, barWidth / 2)}"/>`).join("");
+  } else {
+    const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x},${y}`).join(" ");
+    let range = "";
+    if (historyMetric === "heart" && items.some(item => Number.isFinite(item.min) && Number.isFinite(item.max))) {
+      const upper = items.map((item, index) => `${index ? "L" : "M"}${points[index][0]},${yFor(item.max ?? item.value)}`).join(" ");
+      const lower = [...items].reverse().map((item, reverseIndex) => {
+        const index = items.length - reverseIndex - 1;
+        return `L${points[index][0]},${yFor(item.min ?? item.value)}`;
+      }).join(" ");
+      range = `<path class="range" d="${upper} ${lower} Z"/>`;
+    }
+    const [lastX, lastY] = points.at(-1);
+    marks = `${range}<path class="line" d="${line}"/><circle class="dot" cx="${lastX}" cy="${lastY}" r="4"/>`;
+  }
+  $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${spec.title}, ${historyDays} day chart">${marks}${labelSvg}</svg>`;
+}
+
+async function loadHistory() {
+  const cacheKey = String(historyDays);
+  $("#historyChart").innerHTML = '<span class="history-loading">Loading daily history…</span>';
+  try {
+    let data = historyCache.get(cacheKey);
+    if (!data) {
+      const response = await fetch(`/api/history?days=${historyDays}`);
+      data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load health history");
+      historyCache.set(cacheKey, data);
+    }
+    renderHistory(data);
+  } catch (error) {
+    const message = document.createElement("span");
+    message.className = "history-empty";
+    message.textContent = error.message;
+    $("#historyChart").replaceChildren(message);
+    $("#historyStats").innerHTML = "";
+  }
+}
+
+function openHistory(metric) {
+  historyMetric = metric === "movement" ? movementMetric : metric;
+  const dialog = $("#historyDialog");
+  if (!dialog.open) dialog.showModal();
+  loadHistory();
+}
+
 async function loadDashboard() {
   $("#refreshButton").classList.add("spinning");
   try {
@@ -288,7 +393,29 @@ $$('[data-series]').forEach(button => button.addEventListener("click", () => {
   movementMetric = button.dataset.series;
   renderMovement();
 }));
+$$('[data-detail]').forEach(element => {
+  element.addEventListener("click", event => {
+    if (event.target.closest("button, a")) return;
+    openHistory(element.dataset.detail);
+  });
+  element.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target.closest("button, a")) return;
+    event.preventDefault();
+    openHistory(element.dataset.detail);
+  });
+});
+$$('[data-history-days]').forEach(button => button.addEventListener("click", () => {
+  historyDays = Number(button.dataset.historyDays);
+  $$('[data-history-days]').forEach(item => item.classList.toggle("active", item === button));
+  loadHistory();
+}));
+$("#historyClose").addEventListener("click", () => $("#historyDialog").close());
+$("#historyDialog").addEventListener("click", event => {
+  if (event.target === $("#historyDialog")) $("#historyDialog").close();
+});
 $("#refreshButton").addEventListener("click", async () => {
+  historyCache.clear();
   await loadDashboard();
   await loadHeartRate();
 });

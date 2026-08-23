@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoDashboard, fetchDashboard, fetchRecentHeartRate, HEALTH_SCOPES } from "./lib/health.js";
+import { demoDashboard, demoHistory, fetchDashboard, fetchHistory, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHistoryDays } from "./lib/health.js";
 import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -21,8 +21,7 @@ const pendingAuth = new Map();
 let lastAuthIssue = null;
 let lastAuthEvent = "not_started";
 let ownerSession = null;
-let dashboardCache = null;
-let heartCache = null;
+const publicCaches = new Map();
 
 async function loadEnv(path) {
   try {
@@ -57,24 +56,16 @@ async function persistOwnerSession(session) {
 }
 
 async function cachedPublicData(cacheName, maxAge, fetcher) {
-  const current = cacheName === "dashboard" ? dashboardCache : heartCache;
+  const current = publicCaches.get(cacheName);
   if (current?.value && current.expiresAt > Date.now()) return current.value;
   if (current?.promise) return current.promise;
   const promise = fetcher().then(value => {
-    const next = { value, expiresAt: Date.now() + maxAge };
-    if (cacheName === "dashboard") dashboardCache = next;
-    else heartCache = next;
+    publicCaches.set(cacheName, { value, expiresAt: Date.now() + maxAge });
     return value;
   }).finally(() => {
-    const latest = cacheName === "dashboard" ? dashboardCache : heartCache;
-    if (latest?.promise) {
-      if (cacheName === "dashboard") dashboardCache = null;
-      else heartCache = null;
-    }
+    if (publicCaches.get(cacheName)?.promise) publicCaches.delete(cacheName);
   });
-  const pending = { promise, expiresAt: 0 };
-  if (cacheName === "dashboard") dashboardCache = pending;
-  else heartCache = pending;
+  publicCaches.set(cacheName, { promise, expiresAt: 0 });
   return promise;
 }
 
@@ -180,8 +171,7 @@ async function handleAuth(req, res, url) {
     if (!ownerSession || !ownerSession.subject || ownerSession.subject === session.subject) {
       ownerSession = session;
       await persistOwnerSession(ownerSession);
-      dashboardCache = null;
-      heartCache = null;
+      publicCaches.clear();
     }
   } else if (publicDashboardEnabled && !session.subject) {
     lastAuthIssue = "Google did not return a stable owner identity; the public dashboard was not claimed.";
@@ -259,6 +249,19 @@ const server = http.createServer(async (req, res) => {
         ? await cachedPublicData("heart", 10000, () => fetchRecentHeartRate(session.accessToken))
         : await fetchRecentHeartRate(session.accessToken);
       return sendJson(res, 200, { heart, generatedAt: new Date().toISOString(), publicDashboard: session === ownerSession });
+    }
+    if (url.pathname === "/api/history") {
+      const days = normalizeHistoryDays(url.searchParams.get("days"));
+      const viewerSession = sessions.get(cookies(req).health_session);
+      let session = await readySession(viewerSession);
+      if (!session && viewerSession) sessions.delete(cookies(req).health_session);
+      if (!session) session = await readySession(ownerSession);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health history is waiting for its owner to connect." });
+      if (!session) return sendJson(res, 200, demoHistory(days));
+      const data = session === ownerSession
+        ? await cachedPublicData(`history:${days}`, 5 * 60000, () => fetchHistory(session.accessToken, days))
+        : await fetchHistory(session.accessToken, days);
+      return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
     }
     return await serveStatic(res, url.pathname);
   } catch (error) {

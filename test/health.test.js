@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, demoDashboard, heartSamples, HEALTH_SCOPES } from "../lib/health.js";
+import { dateKey, demoDashboard, demoHistory, heartRollupSeries, heartSamples, HEALTH_SCOPES, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -20,6 +20,21 @@ test("OAuth scopes are read-only", () => {
 
 test("dateKey emits an API date", () => {
   assert.equal(dateKey(new Date("2026-08-22T10:00:00Z")), "2026-08-22");
+});
+
+test("history periods are limited to supported views", () => {
+  assert.equal(normalizeHistoryDays("90"), 90);
+  assert.equal(normalizeHistoryDays("30"), 30);
+  assert.equal(normalizeHistoryDays("365"), 30);
+  assert.equal(demoHistory(90).series.steps.length, 90);
+});
+
+test("daily heart rollups preserve average and range", () => {
+  const response = { rollupDataPoints: [{
+    civilStartTime: { date: { year: 2026, month: 8, day: 22 } },
+    heartRate: { beatsPerMinuteAvg: 73, beatsPerMinuteMin: 54, beatsPerMinuteMax: 132 }
+  }] };
+  assert.deepEqual(heartRollupSeries(response), [{ date: "2026-08-22", value: 73, min: 54, max: 132 }]);
 });
 
 test("raw heart samples are parsed and ordered by measurement time", () => {
