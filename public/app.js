@@ -275,6 +275,7 @@ const historyRangeLabels = {
   "1h": "LAST HOUR",
   "6h": "LAST 6 HOURS",
   "24h": "LAST 24 HOURS",
+  "73h": "LAST 73 HOURS",
   "7d": "7 DAY HISTORY",
   "30d": "30 DAY HISTORY",
   "90d": "90 DAY HISTORY"
@@ -287,8 +288,15 @@ const heartZones = [
   { key: "peak", label: "Peak", min: 166, color: "#ec6c68" }
 ];
 
-function isHourlyHistory() {
-  return historyRange.endsWith("h");
+const granularHeartRanges = new Set(["1h", "6h", "24h", "73h", "7d", "30d"]);
+const liveHeartRanges = new Set(["1h", "6h", "24h"]);
+
+function isGranularHeartHistory(range = historyRange) {
+  return historyMetric === "heart" && granularHeartRanges.has(range);
+}
+
+function isLiveHeartHistory(range = historyRange) {
+  return historyMetric === "heart" && liveHeartRanges.has(range);
 }
 
 function historyDate(item) {
@@ -310,10 +318,17 @@ function renderHeartChart(items, data) {
   const yMax = Math.max(190, Math.ceil((dataMax + 10) / 10) * 10);
   const yFor = value => top + (yMax - value) / Math.max(yMax - yMin, 1) * plotHeight;
 
-  const hourly = isHourlyHistory();
-  const rangeAmount = Number.parseInt(historyRange, 10);
+  const rangeMs = {
+    "1h": 3600000,
+    "6h": 6 * 3600000,
+    "24h": 24 * 3600000,
+    "73h": 73 * 3600000,
+    "7d": 7 * 86400000,
+    "30d": 30 * 86400000,
+    "90d": 90 * 86400000
+  }[historyRange];
   const endTime = Date.parse(data.generatedAt) || Date.now();
-  const startTime = endTime - rangeAmount * (hourly ? 3600000 : 86400000);
+  const startTime = endTime - rangeMs;
   const itemTime = item => Date.parse(item.time || `${item.date}T12:00:00`);
   const xForTime = time => left + Math.max(0, Math.min(1, (time - startTime) / Math.max(endTime - startTime, 1))) * plotWidth;
   const points = items.map(item => ({ item, time: itemTime(item), x: xForTime(itemTime(item)), y: yFor(item.value) }));
@@ -328,7 +343,15 @@ function renderHeartChart(items, data) {
     .map(value => `<text class="axis-label" x="${width - 10}" y="${yFor(value) + 4}" text-anchor="end">${value}</text>`).join("");
 
   const whiskers = points.map(({ item, x }) => `<line class="heart-whisker" x1="${x}" y1="${yFor(item.max ?? item.value)}" x2="${x}" y2="${yFor(item.min ?? item.value)}"/>`).join("");
-  const expectedGap = hourly ? { "1h": 60000, "6h": 300000, "24h": 900000 }[historyRange] : 86400000;
+  const expectedGap = {
+    "1h": 60000,
+    "6h": 300000,
+    "24h": 900000,
+    "73h": 1800000,
+    "7d": 3600000,
+    "30d": 10800000,
+    "90d": 86400000
+  }[historyRange];
   const segments = points.slice(1).map((point, index) => {
     const previous = points[index];
     if (!Number.isFinite(point.time) || !Number.isFinite(previous.time) || point.time - previous.time > expectedGap * 2.5) return "";
@@ -336,14 +359,19 @@ function renderHeartChart(items, data) {
     return `<line class="heart-trace zone-${zone.key}" x1="${previous.x}" y1="${previous.y}" x2="${point.x}" y2="${point.y}"/>`;
   }).join("");
 
-  const labelCount = hourly ? historyRange === "24h" ? 6 : 4 : 3;
+  const labelCount = { "1h": 4, "6h": 4, "24h": 6, "73h": 7, "7d": 7, "30d": 6, "90d": 3 }[historyRange];
   const xLabels = Array.from({ length: labelCount }, (_, index) => {
     const ratio = index / Math.max(labelCount - 1, 1);
     const time = startTime + ratio * (endTime - startTime);
     const x = left + ratio * plotWidth;
-    const label = hourly
-      ? new Date(time).toLocaleTimeString(undefined, { hour: "numeric", minute: historyRange === "1h" ? "2-digit" : undefined })
-      : new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const date = new Date(time);
+    const label = historyRange === "1h"
+      ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+      : ["6h", "24h"].includes(historyRange)
+        ? date.toLocaleTimeString(undefined, { hour: "numeric" })
+        : historyRange === "73h"
+          ? date.toLocaleString(undefined, { weekday: "short", hour: "numeric" })
+          : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return `<line class="time-tick" x1="${x}" y1="${height - bottom + 8}" x2="${x}" y2="${height - bottom + 15}"/><text x="${x}" y="${height - 10}" text-anchor="${index === 0 ? "start" : index === labelCount - 1 ? "end" : "middle"}">${label}</text>`;
   }).join("");
 
@@ -362,16 +390,16 @@ function renderHistory(data) {
   const allValues = allItems.map(spec.value);
   const title = $("#historyTitle");
   title.textContent = spec.title;
-  $("#historySubtitle").textContent = isHourlyHistory() ? "Time-windowed BPM average and range" : spec.subtitle;
+  $("#historySubtitle").textContent = isGranularHeartHistory() ? "Time-windowed BPM average and range" : spec.subtitle;
   $("#historyEyebrow").textContent = historyRangeLabels[historyRange];
   $("#historyNote").textContent = data.unavailable?.some(item => item.metric === spec.series)
     ? "Google Health did not grant this signal for the selected period."
-    : isHourlyHistory()
-      ? "One-minute buckets are used for 1h, five-minute buckets for 6h, and fifteen-minute buckets for 24h; freshness still depends on Fitbit sync."
+    : isGranularHeartHistory()
+      ? "BPM buckets: 1m for 1h, 5m for 6h, 15m for 24h, 30m for 73h, 1h for 7d, and 3h for 30d. Freshness still depends on Fitbit sync."
       : "Daily aggregates from Google Health; today may still be incomplete until the next Fitbit sync.";
   if (!allValues.length) {
     $("#historyStats").innerHTML = "";
-    $("#historyChart").innerHTML = `<span class="history-empty">No ${isHourlyHistory() ? "synced BPM samples" : "daily history"} are available for this period yet.</span>`;
+    $("#historyChart").innerHTML = `<span class="history-empty">No ${isGranularHeartHistory() ? "synced BPM buckets" : "daily history"} are available for this period yet.</span>`;
     $("#historyLegend").hidden = true;
     return;
   }
@@ -409,8 +437,8 @@ function renderHistory(data) {
   const labels = [0, Math.floor((items.length - 1) / 2), items.length - 1].filter((value, index, all) => all.indexOf(value) === index);
   const labelSvg = labels.map(index => {
     const [x] = points[index];
-    const pointTime = isHourlyHistory() ? new Date(items[index].time) : new Date(`${historyDate(items[index])}T12:00:00`);
-    const value = isHourlyHistory()
+    const pointTime = isGranularHeartHistory() ? new Date(items[index].time) : new Date(`${historyDate(items[index])}T12:00:00`);
+    const value = isGranularHeartHistory()
       ? pointTime.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
       : pointTime.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return `<text x="${x}" y="322" text-anchor="${index === 0 ? "start" : index === items.length - 1 ? "end" : "middle"}">${value}</text>`;
@@ -441,18 +469,19 @@ function renderHistory(data) {
 async function loadHistory(silent = false) {
   const requestId = ++historyRequestId;
   const requestedRange = historyRange;
-  const hourly = requestedRange.endsWith("h");
+  const granularHeart = isGranularHeartHistory(requestedRange);
+  const liveHeart = isLiveHeartHistory(requestedRange);
   clearTimeout(historyRefreshTimer);
-  const cacheKey = requestedRange;
+  const cacheKey = `${historyMetric}:${requestedRange}`;
   if (!silent) {
-    $("#historyChart").innerHTML = `<span class="history-loading">Loading ${hourly ? "BPM samples" : "daily history"}…</span>`;
+    $("#historyChart").innerHTML = `<span class="history-loading">Loading ${granularHeart ? "BPM buckets" : "daily history"}…</span>`;
     $("#historyLegend").hidden = true;
   }
   try {
-    let data = hourly ? null : historyCache.get(cacheKey);
+    let data = liveHeart ? null : historyCache.get(cacheKey);
     if (!data) {
-      const response = await fetch(hourly
-        ? `/api/heart-history?hours=${Number.parseInt(requestedRange, 10)}`
+      const response = await fetch(granularHeart
+        ? `/api/heart-history?range=${encodeURIComponent(requestedRange)}`
         : `/api/history?days=${Number.parseInt(requestedRange, 10)}`);
       data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load health history");
@@ -469,7 +498,7 @@ async function loadHistory(silent = false) {
     $("#historyStats").innerHTML = "";
     $("#historyLegend").hidden = true;
   } finally {
-    if (requestId === historyRequestId && hourly && $("#historyDialog").open) {
+    if (requestId === historyRequestId && liveHeart && $("#historyDialog").open) {
       historyRefreshTimer = setTimeout(() => loadHistory(true), 15000);
     }
   }

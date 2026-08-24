@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartHours, normalizeHistoryDays } from "../lib/health.js";
+import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -30,12 +30,18 @@ test("history periods are limited to supported views", () => {
   assert.equal(demoHistory(90).series.steps.length, 90);
 });
 
-test("short heart-rate windows are constrained and timestamped", () => {
-  assert.equal(normalizeHeartHours("6"), 6);
-  assert.equal(normalizeHeartHours("48"), 1);
-  const samples = demoHeartHistory(1);
+test("heart-rate ranges are constrained, granular, and timestamped", () => {
+  assert.equal(normalizeHeartRange("6"), "6h");
+  assert.equal(normalizeHeartRange("73h"), "73h");
+  assert.equal(normalizeHeartRange("7d"), "7d");
+  assert.equal(normalizeHeartRange("30d"), "30d");
+  assert.equal(normalizeHeartRange("48"), "1h");
+  const samples = demoHeartHistory("1h");
   assert.equal(samples.length, 60);
   assert.ok(samples.every(sample => sample.time && Number.isFinite(sample.value)));
+  assert.equal(demoHeartHistory("73h").length, 146);
+  assert.equal(demoHeartHistory("7d").length, 168);
+  assert.equal(demoHeartHistory("30d").length, 240);
 });
 
 test("physical-time heart rollups preserve timestamps and ranges", () => {
