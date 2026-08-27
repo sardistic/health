@@ -1,5 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
+const BACKGROUND_STORAGE_KEY = "health:animated-background";
 let dashboard;
 let movementMetric = "steps";
 let heartMode = "cloud";
@@ -20,6 +21,22 @@ const last = values => values.filter(value => Number.isFinite(value)).at(-1);
 const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 const format = (value, digits = 0) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const change = values => values.length > 1 && values.at(-2) ? ((values.at(-1) - values.at(-2)) / values.at(-2)) * 100 : 0;
+
+function setAnimatedBackground(enabled, persist = false) {
+  const toggle = $("#backgroundToggle");
+  document.documentElement.dataset.animatedBackground = enabled ? "on" : "off";
+  toggle.setAttribute("aria-pressed", String(enabled));
+  toggle.setAttribute("aria-label", `${enabled ? "Turn off" : "Turn on"} animated background`);
+  toggle.title = enabled ? "Turn off animated background" : "Turn on animated background";
+  window.windscape?.setEnabled(enabled);
+  if (persist) {
+    try { localStorage.setItem(BACKGROUND_STORAGE_KEY, enabled ? "on" : "off"); } catch {}
+  }
+}
+
+let animatedBackground = true;
+try { animatedBackground = localStorage.getItem(BACKGROUND_STORAGE_KEY) !== "off"; } catch {}
+setAnimatedBackground(animatedBackground);
 
 function pathFor(values, width = 100, height = 40) {
   if (!values.length) return "";
@@ -582,6 +599,10 @@ $("#refreshButton").addEventListener("click", async () => {
   await loadHeartRate();
 });
 $("#bluetoothButton").addEventListener("click", connectBluetooth);
+$("#backgroundToggle").addEventListener("click", () => {
+  animatedBackground = !animatedBackground;
+  setAnimatedBackground(animatedBackground, true);
+});
 
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add your Google OAuth credentials to .env, then restart the app.");

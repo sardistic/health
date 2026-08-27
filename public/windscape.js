@@ -17,6 +17,11 @@
   const auroraCanvas = document.createElement("canvas");
   const auroraCtx = auroraCanvas.getContext("2d");
   const artwork = new Image();
+  const BACKGROUND_STORAGE_KEY = "health:animated-background";
+  let backgroundEnabled = true;
+  try {
+    backgroundEnabled = localStorage.getItem(BACKGROUND_STORAGE_KEY) !== "off";
+  } catch {}
 
   const WORLD_HEIGHT = 240;
   const MODEST_DEVICE = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 4 || matchMedia("(max-width: 760px)").matches;
@@ -222,7 +227,8 @@
     height: WORLD_HEIGHT,
     ready: false,
     revealed: false,
-    running: true,
+    enabled: backgroundEnabled,
+    running: backgroundEnabled,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     time: 9.2,
     secondsPerDay: 240,
@@ -3162,7 +3168,7 @@
     addGust(state.pointer.x, state.pointer.y, 1.25);
   });
   function updateRunState() {
-    const shouldRun = !document.hidden && document.hasFocus();
+    const shouldRun = state.enabled && !document.hidden && document.hasFocus();
     if (state.running === shouldRun) return;
     state.running = shouldRun;
     if (shouldRun) {
@@ -3177,6 +3183,10 @@
   addEventListener("blur", updateRunState);
 
   window.windscape = {
+    setEnabled(enabled = true) {
+      state.enabled = Boolean(enabled);
+      updateRunState();
+    },
     setTime(hour) {
       state.time = ((Number(hour) % 24) + 24) % 24;
       state.lastHour = state.time;
@@ -3257,6 +3267,6 @@
   if (WEATHER[preview.get("weather")]) setWeather(preview.get("weather"), true);
   if (preview.get("aurora") === "1") state.auroraNight = true;
   buildSky();
-  state.running = !document.hidden && document.hasFocus();
+  state.running = state.enabled && !document.hidden && document.hasFocus();
   if (state.running) requestAnimationFrame(render);
 })();

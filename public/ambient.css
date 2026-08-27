@@ -46,6 +46,16 @@ body {
 
 #windscape.ready { opacity: 1; }
 
+:root[data-animated-background="off"] #windscape {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.ambient-toggle[aria-pressed="true"] {
+  border-color: var(--green);
+  background: rgb(123 211 165 / .14);
+}
+
 .ambient-wash {
   position: absolute;
   inset: 0;
