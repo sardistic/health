@@ -78,6 +78,6 @@ npm run dev
 - Bluetooth mode receives the standard Bluetooth LE Heart Rate Measurement notifications directly from the tracker.
 - Missing or unsupported signals remain blank without preventing the rest of the dashboard from loading.
 - The Signal Atlas queries quantitative activity, sleep, and health-measurement types covered by the existing read-only scopes, then displays only series with synced values.
-- Interesting Connections uses Pearson correlation on at least five overlapping observations. It ranks both same-day pairs and next-day pairs, so training load can be compared against the following day's recovery. Associations are descriptive, not causal or diagnostic.
+- Interesting Connections uses Pearson correlation on at least five overlapping observations. It ranks both same-day pairs and next-day pairs, so training load can be compared against the following day's recovery. Pairs with fewer than eight observations are labelled tentative. Associations are descriptive, not causal or diagnostic.
 - Each Signal Atlas card reports the change between its most recent readings and the equal-length period before them.
 - This is a wellness display, not a medical or diagnostic tool.

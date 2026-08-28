@@ -32,4 +32,5 @@
 - Cache public insight responses for five minutes and tolerate individual Google Health request failures without dropping the full atlas.
 - Rank only predefined, interpretable matched-day relationships with at least five overlapping observations. Present Pearson correlation as association rather than causation or medical guidance.
 - Score both same-day and one-day-lagged pairs so that training load can be related to the following day's recovery, and rank the eight strongest. Lagged pairs are labelled "next day" so the direction of the comparison stays explicit.
+- Label any pair backed by fewer than eight observations "Tentative" and say so in its summary, rather than calling a high coefficient on five or six points "Strong". Early accounts have only days of device history, so an unqualified strength label would overstate the evidence.
 - Show a short-term trend on each atlas card by comparing the most recent readings against the equal-length period before them, using absolute change for baseline-relative signals where a percentage would be meaningless.

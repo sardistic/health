@@ -152,7 +152,7 @@ function renderInsights(data) {
   }).join("") : '<div class="signal-loading">No additional synced signals are available yet.</div>';
 
   $("#connectionsGrid").innerHTML = data.connections.length ? data.connections.map(connection => `
-    <article class="connection-card ${connection.score < 0 ? "inverse" : ""}">
+    <article class="connection-card ${connection.score < 0 ? "inverse" : ""} ${connection.tentative ? "tentative" : ""}">
       <div class="connection-top"><strong>${connection.leftLabel} × ${connection.rightLabel}</strong><span>${connection.score > 0 ? "+" : ""}${connection.score.toFixed(2)}</span></div>
       <p>${connection.summary}</p>
       <div class="connection-track"><i style="width:${Math.round(Math.abs(connection.score) * 100)}%"></i></div>
