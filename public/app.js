@@ -147,7 +147,7 @@ function renderInsights(data) {
       <div class="signal-card-head"><i></i><span>${spec.title}</span></div>
       <div class="signal-value"><strong>${metricValue(spec, latest.value)}</strong><span>${spec.unit}</span>${renderTrend(spec, values)}</div>
       <div class="signal-spark">${renderSignalSpark(values)}</div>
-      <p>${cardioLevel || spec.note} · ${items.length} days</p>
+      <p>${cardioLevel || spec.note} · ${items.length} ${items.length === 1 ? "day" : "days"}</p>
     </article>`;
   }).join("") : '<div class="signal-loading">No additional synced signals are available yet.</div>';
 
