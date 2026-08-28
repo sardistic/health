@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoDashboard, demoHeartHistory, demoHistory, fetchDashboard, fetchHeartRateWindow, fetchHistory, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "./lib/health.js";
+import { demoDashboard, demoHeartHistory, demoHistory, demoInsights, fetchDashboard, fetchHeartRateWindow, fetchHistory, fetchInsights, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "./lib/health.js";
 import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -283,6 +283,19 @@ const server = http.createServer(async (req, res) => {
       const data = session === ownerSession
         ? await cachedPublicData(`history:${days}`, 5 * 60000, () => fetchHistory(session.accessToken, days))
         : await fetchHistory(session.accessToken, days);
+      return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
+    }
+    if (url.pathname === "/api/insights") {
+      const days = normalizeHistoryDays(url.searchParams.get("days") || "90");
+      const viewerSession = sessions.get(cookies(req).health_session);
+      let session = await readySession(viewerSession);
+      if (!session && viewerSession) sessions.delete(cookies(req).health_session);
+      if (!session) session = await readySession(ownerSession);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health insights are waiting for its owner to connect." });
+      if (!session) return sendJson(res, 200, demoInsights(days));
+      const data = session === ownerSession
+        ? await cachedPublicData(`insights:${days}`, 5 * 60000, () => fetchInsights(session.accessToken, days))
+        : await fetchInsights(session.accessToken, days);
       return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
     }
     return await serveStatic(res, url.pathname);

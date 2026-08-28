@@ -7,9 +7,10 @@
   <title>Health | Sardistic</title>
   <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/bluetooth.css">
+  <link rel="stylesheet" href="/bluetooth.css?v=2">
   <link rel="stylesheet" href="/ambient.css">
   <link rel="stylesheet" href="/history.css?v=3">
+  <link rel="stylesheet" href="/insights.css?v=3">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
@@ -86,6 +87,25 @@
       </article>
     </section>
 
+    <section class="signal-section" aria-labelledby="signalTitle">
+      <div class="signal-heading">
+        <div><p class="eyebrow">90 DAY SIGNAL ATLAS</p><h2 id="signalTitle">Everything your body shares</h2></div>
+        <p id="signalStatus">Mapping available metrics…</p>
+      </div>
+      <div class="signal-grid" id="signalGrid" aria-live="polite">
+        <div class="signal-loading">Loading deeper health signals…</div>
+      </div>
+    </section>
+
+    <section class="connections-panel panel" aria-labelledby="connectionsTitle">
+      <div class="panel-head">
+        <div><p class="eyebrow">MATCHED-DAY PATTERNS</p><h2 id="connectionsTitle">Interesting connections</h2></div>
+        <span class="pill">Association, not causation</span>
+      </div>
+      <p class="connections-intro">Signals are paired only when at least five days overlap. These patterns can suggest questions—not diagnoses.</p>
+      <div class="connections-grid" id="connectionsGrid"><div class="signal-loading">Looking for reliable overlap…</div></div>
+    </section>
+
     <section class="bottom-grid">
       <article class="panel sleep-panel drilldown" data-detail="sleep" tabindex="0" role="button" aria-label="Open sleep history">
         <div class="panel-head"><div><p class="eyebrow">NIGHTLY PATTERN</p><h2>Sleep consistency</h2></div><strong id="sleepAverage">--</strong></div>
@@ -132,6 +152,6 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="/windscape.js?v=5"></script>
   <script src="/theme-cycle.js"></script>
-  <script type="module" src="/app.js?v=9"></script>
+  <script type="module" src="/app.js?v=11"></script>
 </body>
 </html>

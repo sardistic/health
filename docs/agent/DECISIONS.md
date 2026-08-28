@@ -23,3 +23,13 @@
 - Pin the canvas time to the visitor's local wall clock and pause its accelerated clock; keep autonomous weather animation active.
 - Expose the scene's daylight, night, golden-hour, weather, and sky values as CSS custom properties so dashboard surfaces respond to the same atmospheric model while preserving readable contrast.
 - Treat Windscape as decorative and subordinate to foreground media: stop its render loop whenever the Health window is hidden or unfocused, cap focused animation at 12 FPS (8 FPS on modest/mobile hardware), and keep health-data polling independent of canvas activity.
+
+## 2026-08-27 — Signal Atlas and matched-day connections
+
+- Load the comprehensive 7/30/90-day metrics view through a separate `/api/insights` endpoint so the core dashboard and live heart feed remain responsive.
+- Query every useful quantitative data type covered by the existing activity, sleep, and health-measurement read-only scopes; do not silently expand OAuth access into nutrition, reproductive health, ECG, or irregular-rhythm data.
+- Hide unsupported or unsynced metric cards while reporting how many supported signals have data, since availability varies by device, account, and logging behavior.
+- Cache public insight responses for five minutes and tolerate individual Google Health request failures without dropping the full atlas.
+- Rank only predefined, interpretable matched-day relationships with at least five overlapping observations. Present Pearson correlation as association rather than causation or medical guidance.
+- Score both same-day and one-day-lagged pairs so that training load can be related to the following day's recovery, and rank the eight strongest. Lagged pairs are labelled "next day" so the direction of the comparison stays explicit.
+- Show a short-term trend on each atlas card by comparing the most recent readings against the equal-length period before them, using absolute change for baseline-relative signals where a percentage would be meaningless.

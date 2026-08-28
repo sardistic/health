@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, demoDashboard, demoHeartHistory, demoHistory, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
+import { activeMinutesSeries, activeZoneMinutesSeries, buildConnections, correlation, dateKey, demoDashboard, demoHeartHistory, demoHistory, demoInsights, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -70,6 +70,39 @@ test("raw heart samples are parsed and ordered by measurement time", () => {
     { time: "2026-08-22T10:00:00Z", value: 78, motion: null, sensor: null },
     { time: "2026-08-22T10:01:00Z", value: 82, motion: null, sensor: "WRIST" }
   ]);
+});
+
+test("activity rollups preserve daily intensity breakdowns", () => {
+  const civilStartTime = { date: { year: 2026, month: 8, day: 22 } };
+  assert.deepEqual(activeMinutesSeries({ rollupDataPoints: [{ civilStartTime, activeMinutes: { activeMinutesRollupByActivityLevel: [
+    { activityLevel: "LIGHT", activeMinutesSum: "30" },
+    { activityLevel: "MODERATE", activeMinutesSum: "12" },
+    { activityLevel: "VIGOROUS", activeMinutesSum: "8" }
+  ] } }] }), [{ date: "2026-08-22", value: 50, light: 30, moderate: 12, vigorous: 8 }]);
+  assert.deepEqual(activeZoneMinutesSeries({ rollupDataPoints: [{ civilStartTime, activeZoneMinutes: {
+    sumInFatBurnHeartZone: "20", sumInCardioHeartZone: "16", sumInPeakHeartZone: "4"
+  } }] }), [{ date: "2026-08-22", value: 40, fatBurn: 20, cardio: 16, peak: 4 }]);
+});
+
+test("connections require overlap and rank matched-day associations", () => {
+  const left = Array.from({ length: 8 }, (_, index) => ({ date: `2026-08-${String(index + 1).padStart(2, "0")}`, value: index }));
+  const right = left.map(item => ({ ...item, value: item.value * -2 }));
+  assert.deepEqual(correlation(left.slice(0, 4), right.slice(0, 4)), null);
+  assert.equal(correlation(left, right).value, -1);
+  const insights = demoInsights(30);
+  assert.ok(insights.series.restingHeart.length === 30);
+  assert.ok(buildConnections(insights.series).every(item => item.samples >= 5));
+});
+
+test("lagged correlation pairs each day with the following day", () => {
+  const days = Array.from({ length: 9 }, (_, index) => `2026-08-${String(index + 1).padStart(2, "0")}`);
+  const left = days.map((date, index) => ({ date, value: index }));
+  const nextDay = days.map((date, index) => ({ date, value: index === 0 ? 99 : index - 1 }));
+  assert.ok(correlation(left, nextDay, 0).value < 1);
+  const lagged = correlation(left, nextDay, 1);
+  assert.equal(lagged.value, 1);
+  assert.equal(lagged.samples, 8);
+  assert.ok(buildConnections(demoInsights(90).series).some(item => item.lag === 1));
 });
 
 test("owner sessions are encrypted and authenticated", () => {

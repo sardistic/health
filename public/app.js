@@ -12,6 +12,8 @@ let cloudHeartCheckedAt;
 let renderedCloudHeartKey;
 let heartRefreshInFlight = false;
 const historyCache = new Map();
+const insightsCache = new Map();
+let insightsData;
 let historyMetric = "steps";
 let historyRange = "7d";
 let historyRefreshTimer;
@@ -67,6 +69,126 @@ function renderMovement() {
   $("#movementUnit").textContent = settings.suffix;
   const max = Math.max(...values, 1);
   $("#movementChart").innerHTML = series.map((item, index) => `<div class="bar-column ${index === series.length - 1 ? "today" : ""}"><i>${format(item.value, settings.digits)}</i><span style="height:${Math.max(3, item.value / max * 100)}%"></span></div>`).join("");
+}
+
+const insightMetricSpecs = {
+  restingHeart: { title: "Resting heart", unit: "bpm", digits: 0, color: "#f28b82", note: "All-day baseline" },
+  hrv: { title: "HRV", unit: "ms", digits: 0, color: "#a78bfa", note: "Overnight variability" },
+  cardio: { title: "Cardio fitness", unit: "VO₂", digits: 1, color: "#5eead4", note: "ml/kg/min" },
+  spo2: { title: "Blood oxygen", unit: "%", digits: 1, color: "#60a5fa", note: "Sleep average" },
+  respiratory: { title: "Respiratory", unit: "/min", digits: 1, color: "#67e8f9", note: "Sleeping breaths" },
+  totalCalories: { title: "Total energy", unit: "kcal", digits: 0, color: "#fbbf24", note: "Basal + active burn" },
+  activeEnergy: { title: "Active energy", unit: "kcal", digits: 0, color: "#fb923c", note: "Movement-only burn" },
+  activeMinutes: { title: "Active time", unit: "min", digits: 0, color: "#86efac", note: "Light + moderate + vigorous" },
+  zoneMinutes: { title: "Zone minutes", unit: "AZM", digits: 0, color: "#4ade80", note: "Heart-rate intensity" },
+  sleepDuration: { title: "Sleep duration", unit: "hours", digits: 1, color: "#c4b5fd", note: "Nightly total" },
+  sleepEfficiency: { title: "Sleep efficiency", unit: "%", digits: 0, color: "#d8b4fe", note: "Time asleep in bed" },
+  deepSleep: { title: "Deep sleep", unit: "min", digits: 0, color: "#818cf8", note: "Restorative stage" },
+  remSleep: { title: "REM sleep", unit: "min", digits: 0, color: "#e879f9", note: "Dream stage" },
+  temperature: { title: "Skin temperature", unit: "°C", digits: 2, color: "#fda4af", note: "Deviation from baseline", signed: true },
+  weight: { title: "Weight", unit: "lb", digits: 1, color: "#cbd5e1", note: "Recorded measurement" },
+  bodyFat: { title: "Body fat", unit: "%", digits: 1, color: "#f9a8d4", note: "Recorded measurement" },
+  bloodGlucose: { title: "Blood glucose", unit: "mg/dL", digits: 0, color: "#fca5a5", note: "Recorded measurement" },
+  coreTemperature: { title: "Core temperature", unit: "°C", digits: 1, color: "#fdba74", note: "Recorded measurement" },
+  floors: { title: "Floors", unit: "floors", digits: 0, color: "#bef264", note: "Daily elevation" },
+  altitude: { title: "Elevation gain", unit: "ft", digits: 0, color: "#a3e635", note: "Daily vertical distance" }
+};
+
+function metricValue(spec, value) {
+  if (!Number.isFinite(value)) return "--";
+  const output = format(Math.abs(value), spec.digits);
+  return spec.signed && value !== 0 ? `${value > 0 ? "+" : "−"}${output}` : output;
+}
+
+function metricTrend(values) {
+  const size = Math.min(7, Math.floor(values.length / 2));
+  if (size < 2) return null;
+  const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
+  const recent = mean(values.slice(-size)), prior = mean(values.slice(-size * 2, -size));
+  if (!Number.isFinite(recent) || !Number.isFinite(prior)) return null;
+  return { delta: recent - prior, prior, size };
+}
+
+function renderTrend(spec, values) {
+  const trend = metricTrend(values);
+  if (!trend || !trend.delta) return "";
+  const direction = trend.delta > 0 ? "up" : "down";
+  const arrow = trend.delta > 0 ? "▲" : "▼";
+  const readable = spec.signed || Math.abs(trend.prior) < 1
+    ? `${format(Math.abs(trend.delta), spec.digits)} ${spec.unit}`
+    : `${format(Math.abs(trend.delta / trend.prior * 100), 1)}%`;
+  return `<em class="signal-trend ${direction}" title="Last ${trend.size} readings vs the ${trend.size} before">${arrow} ${readable}</em>`;
+}
+
+function renderSignalSpark(values) {
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${pathFor(values, 100, 30)}"/></svg>`;
+}
+
+function renderInsights(data) {
+  insightsData = data;
+  const latestZones = data.heartZones?.at(-1)?.zones || [];
+  if (latestZones.length) {
+    const palette = { LIGHT: "#39c6f3", MODERATE: "#55d47b", VIGOROUS: "#ffb62e", PEAK: "#ec6c68" };
+    heartZones = latestZones.filter(zone => Number.isFinite(zone.min) && palette[zone.type]).map(zone => ({
+      key: zone.type.toLowerCase(),
+      label: zone.type[0] + zone.type.slice(1).toLowerCase(),
+      min: zone.min,
+      color: palette[zone.type]
+    })).sort((left, right) => left.min - right.min);
+  }
+  const available = Object.entries(insightMetricSpecs).filter(([key]) => (data.series[key] || []).some(item => Number.isFinite(item.value)));
+  $("#signalStatus").textContent = `${available.length} of ${Object.keys(insightMetricSpecs).length} supported signals have synced data`;
+  $("#signalGrid").innerHTML = available.length ? available.map(([key, spec]) => {
+    const items = data.series[key].filter(item => Number.isFinite(item.value));
+    const values = items.map(item => item.value);
+    const latest = items.at(-1);
+    const cardioLevel = key === "cardio" && latest.level ? latest.level.toLowerCase().replaceAll("_", " ") : null;
+    return `<article class="signal-card drilldown" data-detail="${key}" tabindex="0" role="button" aria-label="Open ${spec.title} history" style="--signal-color:${spec.color}">
+      <div class="signal-card-head"><i></i><span>${spec.title}</span></div>
+      <div class="signal-value"><strong>${metricValue(spec, latest.value)}</strong><span>${spec.unit}</span>${renderTrend(spec, values)}</div>
+      <div class="signal-spark">${renderSignalSpark(values)}</div>
+      <p>${cardioLevel || spec.note} · ${items.length} days</p>
+    </article>`;
+  }).join("") : '<div class="signal-loading">No additional synced signals are available yet.</div>';
+
+  $("#connectionsGrid").innerHTML = data.connections.length ? data.connections.map(connection => `
+    <article class="connection-card ${connection.score < 0 ? "inverse" : ""}">
+      <div class="connection-top"><strong>${connection.leftLabel} × ${connection.rightLabel}</strong><span>${connection.score > 0 ? "+" : ""}${connection.score.toFixed(2)}</span></div>
+      <p>${connection.summary}</p>
+      <div class="connection-track"><i style="width:${Math.round(Math.abs(connection.score) * 100)}%"></i></div>
+      <div class="connection-meta"><span>${connection.strength}${connection.lag ? " · next day" : ""}</span><span>${connection.samples} matched days</span></div>
+    </article>`).join("") : '<div class="signal-loading">Not enough overlapping days to calculate connections yet.</div>';
+}
+
+async function loadInsights(days = 90, renderAtlas = true) {
+  const cacheKey = String(days);
+  try {
+    let data = insightsCache.get(cacheKey);
+    if (!data) {
+      const response = await fetch(`/api/insights?days=${days}`);
+      data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load deeper health signals");
+      insightsCache.set(cacheKey, data);
+    }
+    if (renderAtlas) renderInsights(data);
+    return data;
+  } catch (error) {
+    if (renderAtlas) {
+      $("#signalStatus").textContent = "Deeper signals unavailable";
+      $("#signalGrid").innerHTML = '<div class="signal-loading">Could not load deeper health signals.</div>';
+      $("#connectionsGrid").innerHTML = '<div class="signal-loading">Connections need synced signal history.</div>';
+    }
+    throw error;
+  }
+}
+
+function insightWindow(data, days) {
+  const cutoff = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  return {
+    ...data,
+    days,
+    series: Object.fromEntries(Object.entries(data.series).map(([key, items]) => [key, items.filter(item => (item.date || item.time?.slice(0, 10) || "") >= cutoff)]))
+  };
 }
 
 function readinessScore(data) {
@@ -285,8 +407,27 @@ const historySpecs = {
   calories: { title: "Active energy", subtitle: "Daily active energy burned", unit: "kcal", digits: 0, kind: "bar", series: "calories", value: item => item.value },
   hrv: { title: "Heart-rate variability", subtitle: "Daily overnight HRV", unit: "ms", digits: 0, kind: "line", series: "hrv", value: item => item.value },
   spo2: { title: "Oxygen saturation", subtitle: "Daily oxygen saturation average", unit: "%", digits: 1, kind: "line", series: "spo2", value: item => item.value },
-  respiratory: { title: "Respiratory rate", subtitle: "Daily breathing-rate average", unit: "/min", digits: 1, kind: "line", series: "respiratory", value: item => item.value }
+  respiratory: { title: "Respiratory rate", subtitle: "Daily breathing-rate average", unit: "/min", digits: 1, kind: "line", series: "respiratory", value: item => item.value },
+  restingHeart: { title: "Resting heart rate", subtitle: "Daily all-day resting baseline", unit: "bpm", digits: 0, kind: "line", series: "restingHeart", value: item => item.value },
+  cardio: { title: "Cardio fitness", subtitle: "Daily VO₂ max estimate", unit: "ml/kg/min", digits: 1, kind: "line", series: "cardio", value: item => item.value },
+  totalCalories: { title: "Total energy", subtitle: "Basal and active energy burned", unit: "kcal", digits: 0, kind: "bar", series: "totalCalories", value: item => item.value },
+  activeEnergy: { title: "Active energy", subtitle: "Energy burned through activity", unit: "kcal", digits: 0, kind: "bar", series: "activeEnergy", value: item => item.value },
+  activeMinutes: { title: "Active time", subtitle: "Light, moderate, and vigorous minutes", unit: "min", digits: 0, kind: "bar", series: "activeMinutes", value: item => item.value },
+  zoneMinutes: { title: "Active Zone Minutes", subtitle: "Heart-rate-weighted activity intensity", unit: "AZM", digits: 0, kind: "bar", series: "zoneMinutes", value: item => item.value },
+  sleepDuration: { title: "Sleep duration", subtitle: "Nightly time asleep", unit: "hours", digits: 1, kind: "bar", series: "sleepDuration", value: item => item.value },
+  sleepEfficiency: { title: "Sleep efficiency", subtitle: "Share of the sleep period spent asleep", unit: "%", digits: 0, kind: "line", series: "sleepEfficiency", value: item => item.value },
+  deepSleep: { title: "Deep sleep", subtitle: "Nightly deep-sleep minutes", unit: "min", digits: 0, kind: "bar", series: "deepSleep", value: item => item.value },
+  remSleep: { title: "REM sleep", subtitle: "Nightly REM-sleep minutes", unit: "min", digits: 0, kind: "bar", series: "remSleep", value: item => item.value },
+  temperature: { title: "Skin temperature", subtitle: "Nightly deviation from your 30-day baseline", unit: "°C", digits: 2, kind: "line", series: "temperature", value: item => item.value },
+  weight: { title: "Weight", subtitle: "Recorded body weight", unit: "lb", digits: 1, kind: "line", series: "weight", value: item => item.value },
+  bodyFat: { title: "Body fat", subtitle: "Recorded body-fat percentage", unit: "%", digits: 1, kind: "line", series: "bodyFat", value: item => item.value },
+  bloodGlucose: { title: "Blood glucose", subtitle: "Recorded glucose measurements", unit: "mg/dL", digits: 0, kind: "line", series: "bloodGlucose", value: item => item.value },
+  coreTemperature: { title: "Core temperature", subtitle: "Recorded core-temperature measurements", unit: "°C", digits: 1, kind: "line", series: "coreTemperature", value: item => item.value },
+  floors: { title: "Floors", subtitle: "Daily floors climbed", unit: "floors", digits: 0, kind: "bar", series: "floors", value: item => item.value },
+  altitude: { title: "Elevation gain", subtitle: "Daily vertical distance", unit: "ft", digits: 0, kind: "bar", series: "altitude", value: item => item.value }
 };
+
+const insightMetricKeys = new Set(Object.keys(insightMetricSpecs));
 
 const historyRangeLabels = {
   "1h": "LAST HOUR",
@@ -298,7 +439,7 @@ const historyRangeLabels = {
   "90d": "90 DAY HISTORY"
 };
 
-const heartZones = [
+let heartZones = [
   { key: "light", label: "Light", min: 30, color: "#39c6f3" },
   { key: "moderate", label: "Moderate", min: 110, color: "#55d47b" },
   { key: "vigorous", label: "Vigorous", min: 135, color: "#ffb62e" },
@@ -495,14 +636,18 @@ async function loadHistory(silent = false) {
     $("#historyLegend").hidden = true;
   }
   try {
-    let data = liveHeart ? null : historyCache.get(cacheKey);
+    let data = liveHeart || insightMetricKeys.has(historyMetric) ? null : historyCache.get(cacheKey);
     if (!data) {
-      const response = await fetch(granularHeart
-        ? `/api/heart-history?range=${encodeURIComponent(requestedRange)}`
-        : `/api/history?days=${Number.parseInt(requestedRange, 10)}`);
-      data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load health history");
-      historyCache.set(cacheKey, data);
+      if (insightMetricKeys.has(historyMetric)) {
+        data = insightWindow(await loadInsights(90, false), Number.parseInt(requestedRange, 10));
+      } else {
+        const response = await fetch(granularHeart
+          ? `/api/heart-history?range=${encodeURIComponent(requestedRange)}`
+          : `/api/history?days=${Number.parseInt(requestedRange, 10)}`);
+        data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load health history");
+        historyCache.set(cacheKey, data);
+      }
     }
     if (requestId !== historyRequestId) return;
     renderHistory(data);
@@ -595,13 +740,26 @@ $("#historyDialog").addEventListener("click", event => {
 $("#historyDialog").addEventListener("close", () => clearTimeout(historyRefreshTimer));
 $("#refreshButton").addEventListener("click", async () => {
   historyCache.clear();
+  insightsCache.clear();
   await loadDashboard();
   await loadHeartRate();
+  await loadInsights().catch(() => {});
 });
 $("#bluetoothButton").addEventListener("click", connectBluetooth);
 $("#backgroundToggle").addEventListener("click", () => {
   animatedBackground = !animatedBackground;
   setAnimatedBackground(animatedBackground, true);
+});
+$("#signalGrid").addEventListener("click", event => {
+  const card = event.target.closest("[data-detail]");
+  if (card) openHistory(card.dataset.detail);
+});
+$("#signalGrid").addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest("[data-detail]");
+  if (!card) return;
+  event.preventDefault();
+  openHistory(card.dataset.detail);
 });
 
 const query = new URLSearchParams(location.search);
@@ -609,6 +767,7 @@ if (query.get("setup") === "required") toast("Add your Google OAuth credentials 
 if (query.get("auth") === "failed") toast("Google connection failed. Check the OAuth client and redirect URI.");
 loadDashboard().then(async () => {
   await loadHeartRate();
+  loadInsights().catch(() => {});
   const detail = query.get("detail");
   if (historySpecs[detail]) openHistory(detail);
 });

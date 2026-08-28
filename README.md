@@ -1,6 +1,6 @@
 # Pulseboard
 
-A responsive health dashboard for Fitbit Air, powered by the new Google Health API. It shows steps, distance, energy, heart rate, sleep, HRV, oxygen saturation, respiratory rate, device battery, and sync status.
+A responsive health dashboard for Fitbit Air, powered by the new Google Health API. It shows steps, distance, energy, heart rate, sleep, HRV, oxygen saturation, respiratory rate, cardio fitness, activity intensity, body measurements, temperature, device battery, and sync status whenever those signals are available.
 
 Public beta: [health.sardistic.com](https://health.sardistic.com)
 
@@ -52,7 +52,7 @@ Do not commit `.env`. If you host the app, use HTTPS, update `GOOGLE_REDIRECT_UR
 
 To publish one owner's metrics to unauthenticated visitors, set `PUBLIC_DASHBOARD=true`, provide a long random `SESSION_ENCRYPTION_KEY`, and place `OWNER_SESSION_FILE` on durable storage. The first successful Google connection becomes the public owner. Later connections can replace it only when the Google account subject matches.
 
-The persisted refresh token is encrypted with AES-256-GCM. Public API responses omit Google identity details and never expose OAuth credentials. Dashboard requests are cached for 60 seconds and heart-rate requests for 10 seconds to limit Google API traffic.
+The persisted refresh token is encrypted with AES-256-GCM. Public API responses omit Google identity details and never expose OAuth credentials. Dashboard requests are cached for 60 seconds, heart-rate requests for 10 seconds, and the 90-day Signal Atlas for 5 minutes to limit Google API traffic.
 
 ## Container
 
@@ -77,4 +77,7 @@ npm run dev
 - Intraday cloud heart rate uses reconciled raw point-in-time samples from the `google-wearables` source family and checks for new samples every 10 seconds.
 - Bluetooth mode receives the standard Bluetooth LE Heart Rate Measurement notifications directly from the tracker.
 - Missing or unsupported signals remain blank without preventing the rest of the dashboard from loading.
+- The Signal Atlas queries quantitative activity, sleep, and health-measurement types covered by the existing read-only scopes, then displays only series with synced values.
+- Interesting Connections uses Pearson correlation on at least five overlapping observations. It ranks both same-day pairs and next-day pairs, so training load can be compared against the following day's recovery. Associations are descriptive, not causal or diagnostic.
+- Each Signal Atlas card reports the change between its most recent readings and the equal-length period before them.
 - This is a wellness display, not a medical or diagnostic tool.

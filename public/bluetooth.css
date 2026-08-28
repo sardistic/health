@@ -115,6 +115,20 @@
 @media (max-width: 600px) {
   .brand-host { font-size: 13px; }
   .brand-glyph { width: 27px; height: 27px; }
+  .top-actions {
+    width: 100%;
+    gap: 6px;
+    margin-left: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .top-actions .mode-button { padding-inline: 8px; font-size: 10px; }
+  .top-actions .connect-button {
+    width: 100%;
+    margin-left: 0;
+    padding-inline: 10px;
+    font-size: 10px;
+  }
   .site-footer {
     width: calc(100% - 32px);
     min-height: 100px;
