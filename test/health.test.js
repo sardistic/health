@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeMinutesSeries, activeZoneMinutesSeries, buildConnections, correlation, dateKey, demoDashboard, demoHeartHistory, demoHistory, demoInsights, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
+import { seriesFromRollup, activeMinutesSeries, activeZoneMinutesSeries, buildConnections, correlation, dateKey, demoDashboard, demoHeartHistory, demoHistory, demoInsights, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -92,6 +92,14 @@ test("connections require overlap and rank matched-day associations", () => {
   const insights = demoInsights(30);
   assert.ok(insights.series.restingHeart.length === 30);
   assert.ok(buildConnections(insights.series).every(item => item.samples >= 5));
+});
+
+test("rollup series are ordered oldest first regardless of API order", () => {
+  const point = (day, steps) => ({ civilStartTime: { date: { year: 2026, month: 8, day } }, steps: { countSum: String(steps) } });
+  // Google returns each rollup newest-first, and chunked requests concatenate those blocks.
+  const series = seriesFromRollup({ rollupDataPoints: [point(27, 3452), point(26, 5267), point(21, 794)] }, "steps", ["countSum"]);
+  assert.deepEqual(series.map(item => item.date), ["2026-08-21", "2026-08-26", "2026-08-27"]);
+  assert.equal(series.at(-1).value, 3452);
 });
 
 test("lagged correlation pairs each day with the following day", () => {
