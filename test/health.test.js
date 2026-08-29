@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seriesFromRollup, activeMinutesSeries, activeZoneMinutesSeries, buildConnections, correlation, dateKey, demoDashboard, demoHeartHistory, demoHistory, demoInsights, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
+import { trimBasalOnlyEnergy, seriesFromRollup, activeMinutesSeries, activeZoneMinutesSeries, buildConnections, correlation, dateKey, demoDashboard, demoHeartHistory, demoHistory, demoInsights, heartRollupSeries, heartSamples, heartWindowSeries, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "../lib/health.js";
 import { openSession, sealSession } from "../lib/session-store.js";
 
 test("demo dashboard has aligned 14-day series", () => {
@@ -100,6 +100,22 @@ test("rollup series are ordered oldest first regardless of API order", () => {
   const series = seriesFromRollup({ rollupDataPoints: [point(27, 3452), point(26, 5267), point(21, 794)] }, "steps", ["countSum"]);
   assert.deepEqual(series.map(item => item.date), ["2026-08-21", "2026-08-26", "2026-08-27"]);
   assert.equal(series.at(-1).value, 3452);
+});
+
+test("total energy keeps only days with device evidence", () => {
+  const trimmed = trimBasalOnlyEnergy({
+    // Google back-fills basal calories for the two days before the tracker synced.
+    totalCalories: [
+      { date: "2026-06-01", value: 1836.8 },
+      { date: "2026-06-02", value: 1836.9 },
+      { date: "2026-08-21", value: 2699 }
+    ],
+    steps: [{ date: "2026-08-21", value: 794 }],
+    sleepDuration: [{ date: "2026-08-21", value: 7 }]
+  });
+  assert.deepEqual(trimmed.totalCalories, [{ date: "2026-08-21", value: 2699 }]);
+  assert.deepEqual(trimmed.steps, [{ date: "2026-08-21", value: 794 }]);
+  assert.deepEqual(trimBasalOnlyEnergy({ totalCalories: [{ date: "2026-06-01", value: 1836.8 }] }).totalCalories, []);
 });
 
 test("lagged correlation pairs each day with the following day", () => {
