@@ -49,3 +49,29 @@
 - The browser sends midnight-to-midnight bounds because only it knows the viewer's time zone. The server validates them and limits uncached public lookups to 60 per minute to protect the owner's Google quota.
 - Cache timelines for 30 minutes, settled days for an hour, and the last two days for a minute, with a 400-entry ceiling.
 - Follow the existing public-dashboard rule: with `PUBLIC_DASHBOARD=true`, visitors can browse the full history and any day's 5-minute heart rate, sleep times, and exercises.
+
+## 2026-12-26 — Personal baselines and page redesign
+
+- Merge sleep sessions that share a date inside `normalizeSleep`, so every total, average, and correlation counts a broken night once. Bedtimes use the tracker's UTC offset.
+- Define "usual" as the middle 80% of the previous 30 days, excluding the day being judged, and require seven readings. Do not call cumulative metrics "below usual" on an unfinished day.
+- Score readiness against the person's own baseline: 70 means like the last 30 days, and each signal shows its effect. This replaces fixed population-style thresholds. It is a comparison with oneself, not a medical judgement.
+- Keep these calculations in `public/analysis.js`, free of DOM access, because the browser knows the viewer's date and Node can test them.
+- Show at most three connections, drop steps against total energy as near-certain, keep one version of each pair, and omit pairs below roughly two standard errors. This supersedes ranking the eight strongest.
+- Color signals by group (heart, sleep, activity, body) instead of one color per metric. The three hues passed the color-vision check with group headings as labels.
+- On phones, hide the vital-signals panel because the same signals appear in the atlas.
+- Write the page for visitors reading about the owner: third person, no "you" or "your", no guessed pronouns, and no advice aimed at the reader.
+- Use square corners throughout; only true circles are round.
+- Call the owner "Sard" in the page title, heading, and summary.
+- Keep the pixel landscape, with its toggle, in any redesign. Serve it as WebP (`windswept-foothills.webp`, same pixel size as the PNG master, because scene geometry is measured from it) and download it only when the background is on.
+- Send a weak ETag on static files so an unchanged file costs a 304 on later visits.
+
+## 2026-12-26 — The landscape is the page
+
+- The first screen is only the pixel landscape: no header. Controls live in the first section below it. When Google needs a new sign-in, a "Connect Google" tag appears in the scene.
+- Each element shows one metric: ridgeline = heart rate, midnight to now (paler range = yesterday); stars = hours asleep; flowers = steps per hour; pines = workouts; campfire = active energy; river glints = HRV against usual; valley mist = breathing rate; cabin window = resting heart rate; clouds = readiness; sun or moon = current time. Every element carries a tag that links to its section.
+- Light follows the current time across the whole scene; each past hour keeps a little of its own light. Day length is approximated at 40° north so the page does not reveal a location.
+- The scene uses the tracker's UTC offset, so visitors elsewhere see Sard's day.
+- Scrolling moves the camera back over a ground plane made from the original painting. Text scrolls normally and stays readable; it passes behind the horizon.
+- `public/landscape.js` replaces `windscape.js` and `theme-cycle.js`, which are no longer loaded.
+- One typeface, Archivo (OFL), self-hosted because the CSP allows only same-origin fonts.
+- Below the landscape: no boxes, only space and thin rules. Chart colour follows the metric: heart coral, sleep violet, activity gold (`metricKind`), matching the scene. The three pass the colour-vision check on the page background.

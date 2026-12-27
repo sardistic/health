@@ -3185,6 +3185,7 @@
   window.windscape = {
     setEnabled(enabled = true) {
       state.enabled = Boolean(enabled);
+      loadArtwork();
       updateRunState();
     },
     setTime(hour) {
@@ -3257,7 +3258,11 @@
   artwork.addEventListener("load", () => {
     state.ready = true;
   });
-  artwork.src = "assets/windswept-foothills.png";
+  /* Visitors who keep the scene off never download the painting. */
+  function loadArtwork() {
+    if (state.enabled && !artwork.src) artwork.src = "assets/windswept-foothills.webp";
+  }
+  loadArtwork();
 
   const preview = new URLSearchParams(location.search);
   if (preview.has("time")) state.time = ((Number(preview.get("time")) % 24) + 24) % 24;

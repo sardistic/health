@@ -38,7 +38,7 @@ async function loadEnv(path) {
   } catch {}
 }
 
-const mime = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".gif": "image/gif", ".png": "image/png" };
+const mime = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 const cookies = req => Object.fromEntries((req.headers.cookie || "").split(";").filter(Boolean).map(value => value.trim().split(/=(.*)/s).slice(0, 2).map(decodeURIComponent)));
 const encode = value => Buffer.from(value).toString("base64url");
 const sessionCookie = id => `health_session=${encodeURIComponent(id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureCookie ? "; Secure" : ""}`;
@@ -265,13 +265,21 @@ async function handleAuth(req, res, url) {
   return redirect(res, "/", sessionCookie(id));
 }
 
-async function serveStatic(res, pathname) {
+async function serveStatic(req, res, pathname) {
   const requested = pathname === "/" ? "index.html" : pathname.slice(1);
   const file = normalize(join(publicRoot, requested));
   if (!file.startsWith(publicRoot)) return sendJson(res, 404, { error: "Not found" });
   try {
     const content = await readFile(file);
-    res.writeHead(200, { "Content-Type": mime[extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" });
+    /* Still revalidated on every visit, but an unchanged file costs a 304
+       rather than a second full download. Weak, so a proxy may compress. */
+    const etag = `W/"${createHash("sha256").update(content).digest("base64url").slice(0, 22)}"`;
+    const headers = { "Cache-Control": "no-cache", ETag: etag };
+    if (String(req.headers["if-none-match"] || "").split(/,\s*/).includes(etag)) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    res.writeHead(200, { ...headers, "Content-Type": mime[extname(file)] || "application/octet-stream" });
     res.end(content);
   } catch {
     sendJson(res, 404, { error: "Not found" });
@@ -392,7 +400,7 @@ const server = http.createServer(async (req, res) => {
       if (!session) return sendJson(res, 200, moment ? demoMoment(moment) : demoTimeline(metric));
       return sendJson(res, 200, await (moment ? loadMoment(session, moment) : loadTimeline(session, metric)));
     }
-    return await serveStatic(res, url.pathname);
+    return await serveStatic(req, res, url.pathname);
   } catch (error) {
     console.error(error);
     sendJson(res, error.status || 500, { error: error.message || "Unexpected server error", ...(error.needsConnection ? { needsConnection: true } : {}) });

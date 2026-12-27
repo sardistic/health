@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, mergeSleep, parseMoment } from "../lib/timeline.js";
+import { demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, parseMoment } from "../lib/timeline.js";
+import { mergeSleep } from "../lib/health.js";
 
 const civil = date => { const [year, month, day] = date.split("-").map(Number); return { date: { year, month, day } }; };
 const toKey = ({ date }) => `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;

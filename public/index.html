@@ -5,93 +5,124 @@
   <script src="https://sardistic.com/wp-content/sardize/transit.js?v=2"></script>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#090e0c">
-  <title>Health | Sardistic</title>
+  <title>Sard's health | Sardistic</title>
   <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/bluetooth.css?v=2">
-  <link rel="stylesheet" href="/ambient.css">
-  <link rel="stylesheet" href="/history.css?v=3">
-  <link rel="stylesheet" href="/insights.css?v=4">
-  <link rel="stylesheet" href="/timeline.css?v=1">
+  <link rel="stylesheet" href="/styles.css?v=2">
+  <link rel="stylesheet" href="/bluetooth.css?v=3">
+  <link rel="stylesheet" href="/ambient.css?v=2">
+  <link rel="stylesheet" href="/history.css?v=4">
+  <link rel="stylesheet" href="/insights.css?v=6">
+  <link rel="stylesheet" href="/timeline.css?v=3">
+  <link rel="stylesheet" href="/panels.css?v=1">
+  <link rel="stylesheet" href="/landscape.css?v=1">
+  <link rel="stylesheet" href="/details.css?v=1">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
 <body>
-  <div class="ambient-world" aria-hidden="true">
-    <canvas id="windscape"></canvas>
-    <div class="ambient-wash"></div>
-  </div>
-  <div class="grain"></div>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="health.sardistic.com home">
-      <span class="brand-host"><strong>health.</strong><span class="brand-glyph"><img class="liquid-mark" src="/liquid.gif" alt="" width="34" height="34"><b aria-hidden="true">S</b></span><span>ardistic.com</span></span>
-    </a>
+
+
+  <div class="land" id="land">
+    <div class="land-strip" aria-hidden="true"><canvas id="sceneStrip" hidden></canvas></div>
+    <div class="land-stage" id="landStage">
+      <canvas id="scene" role="img" aria-label="Pixel landscape of Sard's day"></canvas>
+      <nav class="scene-tags" id="sceneLabels" aria-label="What the landscape shows"></nav>
+    </div>
+    <div class="descent">
+      <section class="station" id="summary">
+        <p id="dateLabel">Today</p>
+        <h1>Sard's health</h1>
+        <p class="day-summary" id="daySummary" role="status">Reading today's signals…</p>
+      <div class="readiness-card">
+        <div class="readiness-wrap">
+          <div class="readiness-ring" id="readinessRing" style="--score:0"><span id="readinessScore">--</span></div>
+          <div class="readiness-note"><span>Readiness</span><strong id="readinessLabel">Calculating</strong></div>
+        </div>
+        <ul class="readiness-reasons" id="readinessReasons"></ul>
+        <p class="readiness-basis" id="readinessBasis"></p>
+      </div>
+        <p class="in-scene" style="margin-top:20px">The light in the landscape is the time of day now. Clouds gather as readiness drops.</p>
     <div class="top-actions">
       <div class="sync-state"><span class="live-dot"></span><span id="syncText">Loading data</span></div>
-      <button class="mode-button ambient-toggle" id="backgroundToggle" type="button" aria-pressed="true">Animated BG</button>
+      <button class="mode-button ambient-toggle" id="backgroundToggle" type="button" aria-pressed="true">Landscape on</button>
       <button class="mode-button" id="bluetoothButton" type="button" aria-pressed="false">Bluetooth live</button>
       <button class="icon-button" id="refreshButton" aria-label="Refresh data">↻</button>
       <a class="connect-button" id="connectButton" href="/auth/login">Connect Google</a>
     </div>
-  </header>
-
-  <main>
-    <section class="overview">
-      <div>
-        <p class="eyebrow" id="dateLabel">TODAY</p>
-        <h1>Overview</h1>
-      </div>
-      <div class="readiness-wrap">
-        <div class="readiness-ring" id="readinessRing"><span id="readinessScore">--</span><small>READY</small></div>
-        <div class="readiness-note"><span>Readiness</span><strong id="readinessLabel">Calculating</strong></div>
-      </div>
-    </section>
-
-    <section class="metric-grid" aria-label="Today's metrics">
-      <article class="metric-card mint drilldown" data-detail="heart" tabindex="0" role="button" aria-label="Open heart-rate history">
-        <div class="card-top"><span class="metric-icon">♥</span><span>HEART</span><span class="trend" id="heartTrend">—</span></div>
+      </section>
+      <section class="station" id="sleep">
+        <h2>Sleep</h2>
+        <p class="in-scene">Stars fill the sky over the hours Sard slept.</p>
+      <article class="metric-card drilldown" data-detail="sleep" tabindex="0" role="button" aria-label="Open sleep history">
+        <div class="metric-value"><strong id="sleepValue">--</strong><span>hours</span></div>
+        <span class="trend" id="sleepTrend">—</span>
+        <p id="sleepSub">Last night</p>
+        <div class="sleep-bar" id="sleepBar"></div>
+      </article>
+        <div class="scene-row"><h3>Last 14 nights</h3><div id="sleepRow"></div></div>
+      </section>
+      <section class="station" id="heart">
+        <h2>Heart</h2>
+        <p class="in-scene">The mountains are today's heart rate from midnight to now, with snow above 100. The paler range behind them is yesterday. The cabin window blinks at Sard's resting heart rate.</p>
+      <article class="metric-card drilldown" data-detail="heart" tabindex="0" role="button" aria-label="Open heart-rate history">
         <div class="metric-value"><strong id="heartValue">--</strong><span>bpm</span></div>
         <p id="heartFreshness">Latest synced</p>
         <div class="sparkline" id="heartSpark"></div>
       </article>
-      <article class="metric-card coral drilldown" data-detail="sleep" tabindex="0" role="button" aria-label="Open sleep history">
-        <div class="card-top"><span class="metric-icon">☾</span><span>SLEEP</span><span class="trend" id="sleepTrend">—</span></div>
-        <div class="metric-value"><strong id="sleepValue">--</strong><span>hours</span></div>
-        <p id="sleepSub">Last night</p>
-        <div class="sleep-bar" id="sleepBar"></div>
+      </section>
+      <section class="station" id="body">
+        <h2>Overnight readings</h2>
+        <p class="in-scene">The river glitters more when heart rate varies more. The valley mist rises and falls with each breath.</p>
+      <article class="panel recovery-panel">
+        <div class="vital-list">
+          <div class="vital-row drilldown" data-detail="hrv" tabindex="0" role="button" aria-label="Open heart-rate variability history"><span>Heart rate variability<small id="hrvUsual"></small></span><div class="mini-chart" id="hrvChart"></div><strong id="hrvValue">-- <small>ms</small></strong></div>
+          <div class="vital-row drilldown" data-detail="spo2" tabindex="0" role="button" aria-label="Open oxygen saturation history"><span>Blood oxygen<small id="spo2Usual"></small></span><div class="mini-chart" id="spo2Chart"></div><strong id="spo2Value">--<small>%</small></strong></div>
+          <div class="vital-row drilldown" data-detail="respiratory" tabindex="0" role="button" aria-label="Open respiratory-rate history"><span>Breathing asleep<small id="respUsual"></small></span><div class="mini-chart" id="respChart"></div><strong id="respValue">-- <small>/min</small></strong></div>
+        </div>
+        <div class="recovery-message" id="recoveryMessage">Recovery signals appear once there is a baseline to compare with.</div>
       </article>
-      <article class="metric-card yellow drilldown" data-detail="steps" tabindex="0" role="button" aria-label="Open steps history">
-        <div class="card-top"><span class="metric-icon">⌁</span><span>STEPS</span><span class="trend" id="stepsTrend">—</span></div>
+      </section>
+      <section class="station" id="steps">
+        <h2>Steps</h2>
+        <p class="in-scene">Flowers grow along the meadow for each hour Sard walked. Taller means more steps.</p>
+      <article class="metric-card drilldown" data-detail="steps" tabindex="0" role="button" aria-label="Open steps history">
         <div class="metric-value"><strong id="stepsValue">--</strong><span>steps</span></div>
+        <span class="trend" id="stepsTrend">—</span>
         <p id="stepsSub">of 10,000 goal</p>
         <div class="goal-track"><span id="stepsProgress"></span></div>
       </article>
-    </section>
+        <div class="scene-row"><h3>Today, hour by hour</h3><div id="stepsRow"></div></div>
+      </section>
+      <section class="station" id="energy">
+        <h2>Energy and workouts</h2>
+        <p class="in-scene">The campfire grows with the energy burned moving. Each workout plants a pine on the ridge.</p>
+        <p class="day-summary" id="energyText">Reading today's energy…</p>
+        <div class="scene-row"><h3>Workout minutes, last 14 days</h3><div id="workoutRow"></div></div>
+      </section>
+    </div>
+    <div class="land-end"></div>
+  </div>
 
-    <section class="analytics-grid">
+  <nav class="section-nav" aria-label="Sections"><a href="#summary">Today</a><a href="#timelineSection">Timeline</a><a href="#calendarPanel">Calendar</a><a href="#sleepPanel">Sleep</a><a href="#signalsSection">Signals</a><a href="#connectionsPanel">Patterns</a></nav>
+
+  <main>
+
+
+    <section class="analytics-grid solo">
       <article class="panel movement-panel drilldown" data-detail="movement" tabindex="0" role="button" aria-label="Open movement history">
         <div class="panel-head">
-          <div><p class="eyebrow">14 DAY VIEW</p><h2>Movement</h2></div>
+          <div><h2>Movement, last 14 days</h2></div>
           <div class="segmented" role="group" aria-label="Movement metric"><button class="active" data-series="steps">Steps</button><button data-series="distance">Miles</button><button data-series="calories">Energy</button></div>
         </div>
         <div class="big-stat"><strong id="movementAverage">--</strong><span id="movementUnit">daily average</span></div>
-        <div class="bar-chart" id="movementChart" aria-label="Movement chart"></div>
+        <div class="bar-chart" id="movementChart" data-kind="activity" aria-label="Movement chart"></div>
       </article>
 
-      <article class="panel recovery-panel">
-        <div class="panel-head"><div><p class="eyebrow">RECOVERY</p><h2>Vital signals</h2></div><span class="pill">14 days</span></div>
-        <div class="vital-list">
-          <div class="vital-row drilldown" data-detail="hrv" tabindex="0" role="button" aria-label="Open heart-rate variability history"><span>HRV</span><div class="mini-chart" id="hrvChart"></div><strong id="hrvValue">-- <small>ms</small></strong></div>
-          <div class="vital-row drilldown" data-detail="spo2" tabindex="0" role="button" aria-label="Open oxygen saturation history"><span>SpO₂</span><div class="mini-chart" id="spo2Chart"></div><strong id="spo2Value">--<small>%</small></strong></div>
-          <div class="vital-row drilldown" data-detail="respiratory" tabindex="0" role="button" aria-label="Open respiratory-rate history"><span>Resp.</span><div class="mini-chart" id="respChart"></div><strong id="respValue">-- <small>/min</small></strong></div>
-        </div>
-        <div class="recovery-message" id="recoveryMessage">Your recovery signals will appear here as the watch builds your baseline.</div>
-      </article>
     </section>
 
     <section class="signal-section timeline-section" id="timelineSection" aria-labelledby="timelineTitle">
       <div class="signal-heading">
-        <div><p class="eyebrow">FULL HISTORY</p><h2 id="timelineTitle">Timeline</h2></div>
+        <div><h2 id="timelineTitle">Timeline</h2></div>
         <p id="timelineStatus" role="status">Loading history…</p>
       </div>
       <div class="timeline-controls">
@@ -106,7 +137,7 @@
       <details class="timeline-table" id="timelineTable"><summary>Show visible days as a table</summary><div><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="timelineRows"></tbody></table></div></details>
       <div class="timeline-day" id="timelineDay">
         <div class="timeline-day-head">
-          <h3 id="timelineDayTitle">Select a day</h3>
+          <h3 id="timelineDayTitle" tabindex="-1">Select a day</h3>
           <div class="timeline-day-nav">
           <button class="timeline-step" id="timelinePrevious" type="button" aria-label="Previous day">←</button>
           <input type="date" id="timelineDate" aria-label="Jump to date">
@@ -119,40 +150,65 @@
           <dl class="timeline-facts" id="timelineFacts"></dl>
           <p class="timeline-note" id="timelineEvents"></p>
           <h4>Heart rate, 5-minute average and range</h4>
-          <div id="timelineHeart"></div>
+          <div id="timelineHeart" data-kind="heart"></div>
           <h4>Steps per hour</h4>
-          <div id="timelineSteps"></div>
+          <div id="timelineSteps" data-kind="activity"></div>
         </div>
       </div>
       <div class="timeline-tip" id="timelineTip" hidden></div>
     </section>
 
-    <section class="signal-section" aria-labelledby="signalTitle">
+    <section class="panel-pair">
+      <article class="panel" id="calendarPanel" aria-labelledby="calendarTitle">
+        <div class="panel-head"><div><h2 id="calendarTitle">Every day so far</h2></div><select id="calendarMetric" aria-label="Calendar metric"></select></div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <div class="calendar-foot"><span>Select a day to open it in the Timeline</span><div class="calendar-scale" id="calendarScale"></div></div>
+      </article>
+      <article class="panel" aria-labelledby="recapTitle">
+        <div class="panel-head"><div><h2 id="recapTitle">Weekly recap</h2></div></div>
+        <p class="panel-note" id="recapDates"></p>
+        <table class="recap-table"><thead><tr><th scope="col">Daily average</th><th scope="col">Now</th><th scope="col">Before</th><th scope="col">Change</th></tr></thead><tbody id="recapRows"></tbody></table>
+      </article>
+    </section>
+
+    <section class="panel-pair">
+      <article class="panel" id="sleepPanel" aria-labelledby="scheduleTitle">
+        <div class="panel-head"><div><h2 id="scheduleTitle">Sleep schedule, last 14 nights</h2></div><strong class="panel-figure" id="sleepAverage"></strong></div>
+        <p class="panel-note" id="sleepPattern"></p>
+        <div class="sleep-schedule" id="sleepSchedule"></div>
+      </article>
+      <article class="panel" aria-labelledby="workoutTitle">
+        <div class="panel-head"><div><h2 id="workoutTitle">Workouts</h2></div></div>
+        <p class="panel-note" id="workoutTotal"></p>
+        <ul class="day-list" id="workoutList"></ul>
+      </article>
+    </section>
+
+    <section class="signal-section" id="signalsSection" aria-labelledby="signalTitle">
       <div class="signal-heading">
-        <div><p class="eyebrow">90 DAY SIGNAL ATLAS</p><h2 id="signalTitle">Everything your body shares</h2></div>
+        <div><h2 id="signalTitle">All signals, last 90 days</h2></div>
         <p id="signalStatus">Mapping available metrics…</p>
       </div>
-      <div class="signal-grid" id="signalGrid" aria-live="polite">
+      <div class="signal-groups" id="signalGrid">
         <div class="signal-loading">Loading deeper health signals…</div>
       </div>
     </section>
 
-    <section class="connections-panel panel" aria-labelledby="connectionsTitle">
+    <section class="connections-panel panel" id="connectionsPanel" aria-labelledby="connectionsTitle">
       <div class="panel-head">
-        <div><p class="eyebrow">MATCHED-DAY PATTERNS</p><h2 id="connectionsTitle">Interesting connections</h2></div>
+        <div><h2 id="connectionsTitle">Interesting connections</h2></div>
         <span class="pill">Association, not causation</span>
       </div>
-      <p class="connections-intro">Signals are paired only when at least five days overlap. These patterns can suggest questions—not diagnoses.</p>
+      <p class="connections-intro">The clearest links in the last 90 days, one dot per day. Pairs that look like day-to-day noise are left out.</p>
       <div class="connections-grid" id="connectionsGrid"><div class="signal-loading">Looking for reliable overlap…</div></div>
     </section>
 
     <section class="bottom-grid">
-      <article class="panel sleep-panel drilldown" data-detail="sleep" tabindex="0" role="button" aria-label="Open sleep history">
-        <div class="panel-head"><div><p class="eyebrow">NIGHTLY PATTERN</p><h2>Sleep consistency</h2></div><strong id="sleepAverage">--</strong></div>
-        <div class="sleep-chart" id="sleepChart"></div>
+      <article class="panel" aria-labelledby="bestsTitle">
+        <div class="panel-head"><div><h2 id="bestsTitle">Personal bests, last 90 days</h2></div></div>
+        <ul class="day-list" id="bestsList"></ul>
       </article>
       <article class="panel device-panel">
-        <p class="eyebrow">CONNECTED DEVICE</p>
         <div class="device-orbit"><div class="watch-face"><span id="watchTime">10:09</span><i></i><i></i><i></i></div></div>
         <div class="device-info"><div><h2 id="deviceName">Fitbit Air</h2><p id="deviceSync">Waiting for sync</p></div><div class="battery"><span id="batteryLevel">--%</span><i><b id="batteryBar"></b></i></div></div>
       </article>
@@ -161,10 +217,10 @@
 
   <footer class="site-footer">
     <a class="footer-brand" href="https://sardistic.com">
-      <span class="brand-glyph"><img class="liquid-mark" src="/liquid.gif" alt="" width="28" height="28"><b aria-hidden="true">S</b></span>
+      <span class="brand-glyph"><img class="liquid-mark" src="/liquid.webp" alt="" width="28" height="28"><b aria-hidden="true">S</b></span>
       <span>ardistic.com</span>
     </a>
-    <span class="footer-meta">PERSONAL HEALTH · <a href="https://github.com/sardistic/health" target="_blank" rel="noreferrer">GITHUB SOURCE ↗</a></span>
+    <span class="footer-meta">Personal health · <a href="https://github.com/sardistic/health" target="_blank" rel="noreferrer">Source on GitHub ↗</a></span>
   </footer>
 
   <dialog class="history-dialog" id="historyDialog" aria-labelledby="historyTitle">
@@ -190,8 +246,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script src="/windscape.js?v=5"></script>
-  <script src="/theme-cycle.js"></script>
-  <script type="module" src="/app.js?v=14"></script>
+  <script type="module" src="/app.js?v=16"></script>
 </body>
 </html>

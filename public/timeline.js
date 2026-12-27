@@ -1,3 +1,4 @@
+import { metricKind } from "/analysis.js?v=1";
 const DAY = 86400000;
 const PRESETS = { "1M": 30, "3M": 91, "1Y": 365 };
 const MIN_SPAN = 7;
@@ -90,8 +91,8 @@ export function initTimeline({ specs, onDisconnected }) {
     if (spec().kind === "bar") {
       const width = Math.max(1, Math.min(24, step * size - (step * size > 5 ? 2 : .5)));
       return list.map(item => {
-        const top = y(item.value), height = Math.max(0, base - top), radius = Math.min(4, width / 2, height);
-        return `<path class="bar" d="M${x(item.day) - width / 2},${base}v${-(height - radius)}q0,${-radius} ${radius},${-radius}h${width - radius * 2}q${radius},0 ${radius},${radius}v${height - radius}z"/>`;
+        const top = y(item.value);
+        return `<rect class="bar" x="${x(item.day) - width / 2}" y="${top}" width="${width}" height="${Math.max(0, base - top)}"/>`;
       }).join("");
     }
     const maxGap = SPARSE.has(metric) ? 60 : size * 1.5 + 1;
@@ -156,8 +157,8 @@ export function initTimeline({ specs, onDisconnected }) {
     strip = { first, step, start, end };
     overview.innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true">${marks(list, size, x, y, height - 2, step)}
       <rect class="shade" x="0" y="0" width="${start}" height="${height}"/><rect class="shade" x="${end}" y="0" width="${Math.max(0, width - end)}" height="${height}"/>
-      <rect class="window" x="${start + .5}" y=".5" width="${Math.max(2, end - start - 1)}" height="${height - 1}" rx="5"/>
-      <rect class="grip" x="${clamp(start - 2, 0, width - 5)}" y="18" width="5" height="20" rx="2.5"/><rect class="grip" x="${clamp(end - 3, 0, width - 5)}" y="18" width="5" height="20" rx="2.5"/></svg>`;
+      <rect class="window" x="${start + .5}" y=".5" width="${Math.max(2, end - start - 1)}" height="${height - 1}"/>
+      <rect class="grip" x="${clamp(start - 2, 0, width - 5)}" y="18" width="5" height="20"/><rect class="grip" x="${clamp(end - 3, 0, width - 5)}" y="18" width="5" height="20"/></svg>`;
     $("#timelineFirst").textContent = items.length ? label(first, { month: "short", day: "numeric", year: "numeric" }) : "";
     $("#timelineSpan").textContent = `${label(view[0], { month: "short", day: "numeric", year: "numeric" })} – ${label(view[1], { month: "short", day: "numeric", year: "numeric" })}`;
     const span = view[1] - view[0];
@@ -192,17 +193,24 @@ export function initTimeline({ specs, onDisconnected }) {
   const localX = (event, host) => event.clientX - host.getBoundingClientRect().left;
   const dayAt = px => clamp(Math.floor((px - plot.left) / plot.step) + view[0], view[0], view[1]);
 
+  async function fetchItems(key) {
+    if (!timelines.has(key)) {
+      const pending = getJson(`/api/timeline?metric=${key}`).then(data => data.items.map(item => ({ ...item, day: dayOf(item.date) })));
+      timelines.set(key, pending);
+      pending.catch(() => { if (timelines.get(key) === pending) timelines.delete(key); });
+    }
+    return (await timelines.get(key)).filter(item => item.day <= today());
+  }
+
   async function loadTimeline() {
     const id = ++requestId, wanted = metric;
     chart.classList.add("loading");
+    chart.dataset.kind = overview.dataset.kind = metricKind(wanted);
     status.textContent = timelines.has(wanted) ? "" : `Loading all recorded ${specs[wanted].title.toLowerCase()}…`;
     try {
-      if (!timelines.has(wanted)) {
-        const data = await getJson(`/api/timeline?metric=${wanted}`);
-        timelines.set(wanted, data.items.map(item => ({ ...item, day: dayOf(item.date) })));
-      }
+      const loaded = await fetchItems(wanted);
       if (id !== requestId) return;
-      items = timelines.get(wanted).filter(item => item.day <= today());
+      items = loaded;
       const first = items[0], latest = items.at(-1);
       status.textContent = first ? `${items.length.toLocaleString()} recorded ${items.length === 1 ? "day" : "days"} since ${label(first.day, { dateStyle: "medium" })}` : "Nothing recorded yet";
       dateInput.min = keyOf(domain()[0]);
@@ -264,11 +272,11 @@ export function initTimeline({ specs, onDisconnected }) {
 
   function renderMoment() {
     const facts = moment ? FACTS.filter(key => Number.isFinite(moment.daily[key])) : [];
-    $("#timelineFacts").innerHTML = facts.map(key => `<div><dt>${specs[key].title}</dt><dd>${number(moment.daily[key], specs[key].digits)} <small>${specs[key].unit}</small></dd></div>`).join("");
+    $("#timelineFacts").innerHTML = facts.map(key => `<div><dt>${specs[key].title}</dt><dd>${specs[key].signed && moment.daily[key] > 0 ? "+" : ""}${number(moment.daily[key], specs[key].digits)} <small>${specs[key].unit}</small></dd></div>`).join("");
     const events = moment ? [
       ...moment.series.sleep.map(item => ({ ...item, title: "Asleep" })),
       ...moment.series.exercise.map(item => ({ ...item, title: item.title === item.title.toUpperCase() ? item.title.replaceAll("_", " ").toLowerCase().replace(/^./, char => char.toUpperCase()) : item.title }))
-    ].filter(item => Date.parse(item.start) < moment.end) : [];
+    ].filter(item => Date.parse(item.start) < moment.end).sort((left, right) => Date.parse(left.start) - Date.parse(right.start)) : [];
     $("#timelineEvents").textContent = events.map(item => `${item.title} ${clock(item.start)}${item.end ? `–${clock(item.end)}` : ""}`).join(" · ");
     drawDayChart($("#timelineHeart"), "heart");
     drawDayChart($("#timelineSteps"), "steps");
@@ -303,7 +311,7 @@ export function initTimeline({ specs, onDisconnected }) {
       body = sleep + runs.map(run => run.length === 1 ? `<circle class="dot" cx="${x(Date.parse(run[0].time))}" cy="${y(run[0].value)}" r="2"/>` : `<path class="band" d="${line(run, "max")}${line([...run].reverse(), "min").replace("M", "L")}Z"/><path class="line" d="${line(run, "value")}"/>`).join("");
     } else {
       const hour = (width - left - right) / ((end - start) / 3600000);
-      body = list.map(item => `<rect class="bar" x="${x(Date.parse(item.time)) + 1}" y="${y(item.value)}" width="${Math.max(1, hour - 2)}" height="${base - y(item.value)}" rx="${Math.min(3, (base - y(item.value)) / 2)}"/>`).join("");
+      body = list.map(item => `<rect class="bar" x="${x(Date.parse(item.time)) + 1}" y="${y(item.value)}" width="${Math.max(1, hour - 2)}" height="${base - y(item.value)}"/>`).join("");
     }
     const offset = kind === "steps" ? 1800000 : 0;
     const cross = at === null ? "" : `<line class="cross" x1="${x(at + offset)}" x2="${x(at + offset)}" y1="${top}" y2="${base}"/>`;
@@ -447,11 +455,20 @@ export function initTimeline({ specs, onDisconnected }) {
   new IntersectionObserver((entries, observer) => {
     if (!entries.some(entry => entry.isIntersecting)) return;
     observer.disconnect();
+    if (started) return;
     started = true;
     loadTimeline();
   }, { rootMargin: "300px" }).observe($("#timelineSection"));
 
   return {
+    load: fetchItems,
+    async open(date) {
+      if (!started) { started = true; selected = dayOf(date); await loadTimeline(); }
+      select(dayOf(date));
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      dayPanel.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+      $("#timelineDayTitle").focus({ preventScroll: true });
+    },
     refresh() {
       if (!started) return;
       timelines.clear();
