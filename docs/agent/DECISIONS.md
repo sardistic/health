@@ -110,8 +110,23 @@
 
 ## 2026-12-26 — Tilting a phone travels and steers
 
-- Holding a lean of about ten degrees moves through the days on its own: left or forward (top edge down) to earlier days, right or back (top edge toward the holder) toward today. It starts slowly and speeds up the longer it is held, and goes faster when the sideways and forward leans agree. It never passes three days a second, so nothing flashes.
+- Holding a lean of about ten degrees moves through time on its own: left or forward (top edge down) to earlier days, right or back (top edge toward the holder) toward today. It starts slowly and speeds up the longer it is held, and goes faster when the sideways and forward leans agree. It never passes three days a second, so nothing flashes.
 - Levelling the phone lands on a whole day. Touching the screen stops it until the phone is level again, or after five seconds accepts the new angle as level.
 - Leaning also drifts the far ranges and slides a passing ridge to one side. The front ridge stays put at rest because its position is its hour.
 - Only at the top of the page, on touch devices; off with reduced motion, with the landscape off, and with a dialog open.
 - iPhones require a tap before sharing motion, so they show a "Tilt to travel" button until answered. Readings stay in the browser.
+
+## 2026-12-27 — Real sun and moon, scrolling through hours, and a timeline
+
+- `public/sky.js` computes the sun, moon and planets (Meeus; JPL approximate orbits). Checked against PyEphem on 500 dates: sunrise and sunset within 4 seconds, moonrise and moonset within 16 seconds. This supersedes the 40° approximation of day length.
+- The place is 40° north on the middle meridian of the tracker's time zone, so the page still does not reveal a location. Times there can differ from Sard's by some minutes.
+- The sun sits at its hour; the moon sits beside it by hour angle, as seen facing south. Both rise and set behind the ranges. The moon shows its true phase and tilt, and its light brightens the night by height and phase. The dial carries both.
+- Scrolling up, pulling down, arrow keys and tilt now move continuously through time instead of a whole day per push. A first notch is about an hour and a half; pushes in a row speed up to days, at most 2.9 a second. A pause resets it. The page rests at whatever moment it stops on, with that day's complete record. This supersedes "A push always lands on a whole day". The arrows by the date and Page Up/Down still move exactly one day.
+- Above roughly one day a second, day and night blend into one steady light so the screen never flashes.
+- The timeline under the sundial appears away from the present and fades as the page scrolls down, where it would cover the graphs. Earlier is up. Its wide band is the sky's colour at each moment, its narrow band the moon's light.
+
+## 2026-12-27 — Astrology shows signs only
+
+- Public page and public code carry only the Sun, Moon and Rising signs. Never add birth degrees, birth planets, timed aspects, a birth year or a birth date, here or in commits: together they would give the date away.
+- Houses are whole signs from Rising, which rests on an estimated birth time. To correct it, change `BIRTH.rising` in `public/stars.js`.
+- The section follows the sundial and says plainly that the meanings are tradition and use no health readings.

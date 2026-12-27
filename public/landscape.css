@@ -16,6 +16,9 @@ body { background: #0b110e; }
 .sundial[hidden], .dial-row button[hidden] { display: none; }
 #dial { display: block; width: 116px; height: 116px; margin-right: 6px; cursor: grab; touch-action: none; }
 #dial.turning { cursor: grabbing; }
+/* Hangs below the sundial without adding to its size, and only away from the present. */
+.time-hud { position: absolute; top: calc(100% + 8px); right: 0; pointer-events: none; visibility: hidden; }
+.time-hud.shown { visibility: visible; }
 .dial-row { display: flex; background: rgb(9 15 13 / .82); }
 .dial-row button, .dial-date { height: 36px; border: 0; background: none; color: #f1f5ef; font: 500 14px/36px Archivo, sans-serif; }
 .dial-row button { min-width: 36px; padding: 0 8px; font-size: 18px; cursor: pointer; }
@@ -112,7 +115,7 @@ body { background: #0b110e; }
 
 /* The graphs stand on the open ground, with nothing behind them. */
 .descent main { max-width: none; margin: 0 auto; padding: 0; color: #f4f7f2; text-shadow: 0 1px 0 #0b110e, 0 0 10px rgb(5 9 7 / .95); }
-.descent main > section, .descent main > section.signal-section, .descent main > .panel.connections-panel { max-width: 1160px; margin: 0 auto; padding: 0 0 clamp(120px, 24vh, 240px); border: 0; scroll-margin-top: 24svh; }
+.descent main > section, .descent main > section.signal-section, .descent main > .panel:is(.connections-panel, .stars-panel) { max-width: 1160px; margin: 0 auto; padding: 0 0 clamp(120px, 24vh, 240px); border: 0; scroll-margin-top: 24svh; }
 .descent main :is(section, article)[id], .descent main .timeline-day { scroll-margin-top: 24svh; }
 .descent { --muted: #d3ded5; --rule: rgb(255 255 255 / .22); }
 .descent main svg text { fill: #eef3ec; paint-order: stroke; stroke: #0b110e; stroke-width: 3px; stroke-linejoin: round; }

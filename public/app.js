@@ -1,7 +1,8 @@
-import { initLandscape } from "/landscape.js?v=10";
+import { initLandscape } from "/landscape.js?v=11";
 import { initTimeline } from "/timeline.js?v=8";
 import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=5";
 import { pixelate } from "/art.js?v=2";
+import { initStars } from "/stars.js?v=1";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -215,6 +216,7 @@ function renderToday({ series }) {
 
 // The summary above can change height with the day; hold the graphs still under the reader.
 function showView(next) {
+  stars.show(next.at, next.live ? null : new Date(`${next.date}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" }));
   const graphs = $("#timelineSection"), before = graphs.getBoundingClientRect().top;
   updateView(next);
   const shift = graphs.getBoundingClientRect().top - before;
@@ -763,6 +765,7 @@ $("#signalGrid").addEventListener("keydown", event => {
 });
 
 const timeline = initTimeline({ specs: historySpecs, onDisconnected: showConnectionNeeded, onSelect: date => landscape?.goTo(date) });
+const stars = initStars();
 const panels = initPanels({ specs: historySpecs, timeline });
 initTips();
 $("#sceneLabels").addEventListener("click", event => {
