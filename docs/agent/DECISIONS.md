@@ -93,3 +93,17 @@
 - One date for the whole page: the sundial, the graph, the calendar and the day detail all move together.
 - Behind today's ridge stand the 30 days before it as blue ranges, nearest darkest. They use half-hour heart rate from `/api/ridges`, in fixed 14-day blocks so finished blocks can be cached for a day.
 - `/api/timeline?metric=workouts` gives total minutes per day and names the workouts. Weekly and 30-day bins add workouts up instead of averaging them.
+
+## 2026-12-26 — Scrolling up crosses the ranges, a day at a time
+
+- From the top of the page, scrolling up (or pulling down on a touch screen, or the up arrow key) travels back in time: the front ridge sinks and the previous day's range comes forward to replace it. A push always lands on a whole day. Scrolling down reverses only while still moving; at rest it scrolls the page, which shows that day's numbers.
+- Only a gesture that starts at the top counts, so scrolling back up the page cannot overshoot into yesterday.
+- Days reached this way, or from the arrows, date picker, graph or calendar, show the whole day. Turning the dial still cuts the day off at the chosen minute.
+- With reduced motion the day changes without the travel.
+
+## 2026-12-26 — Colour from the scene, one pixel size, a forest for training
+
+- Text is no longer white on black. Labels take the colour of what they name: dark ink with a pale outline by day, light by night. Controls are the sundial's sandstone. Text on the ground is cream and moss, numbers the metric's colour. All in `public/palette.css`.
+- One pixel size for scene, graphs, dial, icons, ring, sparklines and dots: `PIXEL` in `public/art.js`, set by the landscape from the screen height and mirrored in CSS as `--px`.
+- Jersey 10 (OFL, self-hosted) for labels, headings and numbers; Archivo for sentences. Pixelify Sans was rejected because its 5 reads as S and its 7 as 1.
+- Workouts are a forest on the ridge instead of a pine on the summit. The treeline follows workout minutes over the last 30 days (full at 640, about 150 a week) and climbs higher at the hours of that day's workouts. In the graph, pines still mean workout minutes per day.

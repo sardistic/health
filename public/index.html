@@ -12,10 +12,11 @@
   <link rel="stylesheet" href="/ambient.css?v=2">
   <link rel="stylesheet" href="/history.css?v=4">
   <link rel="stylesheet" href="/insights.css?v=6">
-  <link rel="stylesheet" href="/timeline.css?v=4">
+  <link rel="stylesheet" href="/timeline.css?v=5">
   <link rel="stylesheet" href="/panels.css?v=2">
-  <link rel="stylesheet" href="/landscape.css?v=3">
+  <link rel="stylesheet" href="/landscape.css?v=4">
   <link rel="stylesheet" href="/details.css?v=2">
+  <link rel="stylesheet" href="/palette.css?v=2">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
@@ -38,6 +39,8 @@
     <div class="land-strip" aria-hidden="true"><canvas id="sceneStrip" hidden></canvas></div>
     <div class="land-stage" id="landStage">
       <canvas id="scene" role="img" aria-label="Pixel landscape of Sard's day"></canvas>
+      <p class="day-title" id="dayTitle" aria-hidden="true"></p>
+      <button class="day-cue" id="dayCue" type="button" hidden></button>
       <nav class="scene-tags" id="sceneLabels" aria-label="What the landscape shows"></nav>
     </div>
     <div class="descent">
@@ -47,13 +50,13 @@
         <p class="day-summary" id="daySummary" role="status">Reading today's signals…</p>
       <div class="readiness-card">
         <div class="readiness-wrap">
-          <div class="readiness-ring" id="readinessRing" style="--score:0"><span id="readinessScore">--</span></div>
+          <div class="readiness-ring" id="readinessRing" ><canvas aria-hidden="true"></canvas><span id="readinessScore">--</span></div>
           <div class="readiness-note"><span>Readiness</span><strong id="readinessLabel">Calculating</strong></div>
         </div>
         <ul class="readiness-reasons" id="readinessReasons"></ul>
         <p class="readiness-basis" id="readinessBasis"></p>
       </div>
-        <p class="in-scene" style="margin-top:20px">The light in the landscape follows the sundial, which starts at the time now. Turn it back to see earlier hours and days. Clouds gather as readiness drops.</p>
+        <p class="in-scene" style="margin-top:20px">The light in the landscape follows the sundial, which starts at the time now. Turn it back to see earlier hours and days. Clouds gather as readiness drops. The forest climbs the ridge with the last 30 days of workouts.</p>
       <article class="metric-card live-heart drilldown" data-detail="heart" tabindex="0" role="button" aria-label="Open heart-rate history">
         <div class="metric-value"><strong id="heartValue">--</strong><span>bpm</span></div>
         <p id="heartFreshness">Latest synced</p>
@@ -203,6 +206,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="/app.js?v=19"></script>
+  <script type="module" src="/app.js?v=21"></script>
 </body>
 </html>

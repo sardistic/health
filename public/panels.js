@@ -1,4 +1,5 @@
 import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=3";
+import { pixelate, ring } from "/art.js?v=2";
 
 const $ = selector => document.querySelector(selector);
 const DAY = 86400000;
@@ -43,10 +44,12 @@ export function rangeSpark(values, usual, width = 100, height = 30) {
   const low = Math.min(...values, usual?.low ?? Infinity), high = Math.max(...values, usual?.high ?? -Infinity), span = high - low || 1;
   const y = value => 3 + (high - value) / span * (height - 6);
   const band = usual ? `<rect class="usual-band" x="0" y="${y(usual.high)}" width="${width}" height="${Math.max(1, y(usual.low) - y(usual.high))}"/>` : "";
-  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${band}<path d="${values.map((value, index) => `${index ? "L" : "M"}${index / Math.max(values.length - 1, 1) * width},${y(value)}`).join("")}"/></svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${band}<path data-line="${values.map((value, index) => `${index / Math.max(values.length - 1, 1) * width},${y(value)}`).join(" ")}"/></svg>`;
 }
 
 export function initPanels({ specs, timeline }) {
+  let ringScore = 0;
+  addEventListener("pixelchange", () => ring($("#readinessRing canvas"), ringScore));
   let data = null, viewed = null, calendarMetric = "steps", calendarItems = null, calendarStarted = false, calendarRequest = 0;
 
   const amount = (key, value) => {
@@ -78,7 +81,7 @@ export function initPanels({ specs, timeline }) {
     const sentences = dailySummary({ finished: Boolean(viewed), series, nights: data.nights, workouts: data.workouts, today, say, name: key => NAMES[key] || specs[key].title.toLowerCase() });
     $("#daySummary").textContent = sentences.join(" ");
     $("#readinessScore").textContent = result ? result.score : "--";
-    $("#readinessRing").style.setProperty("--score", result?.score ?? 0);
+    ringScore = result?.score ?? 0; ring($("#readinessRing canvas"), ringScore);
     $("#readinessLabel").textContent = result ? result.label : "Not enough data yet";
     $("#readinessReasons").innerHTML = result ? result.factors.map(factor => `<li><span>${escape(specs[factor.key].title)}</span><strong>${say(factor.key, factor.value)}</strong><small>${STANDING[factor.standing]} · ${usualText(factor.key, factor.usual)}</small><b title="Effect on readiness">${factor.effect > 0 ? "+" : factor.effect < 0 ? "−" : "±"}${Math.abs(factor.effect)}</b></li>`).join("") : "";
     $("#readinessBasis").textContent = result ? `Starts at 70, which means in line with the last 30 days.${result.date === today ? "" : ` Based on ${dateLabel(result.date)}; ${viewed ? "that day had too few readings" : "today hasn't synced yet"}.`}` : "Readiness needs a week of sleep and heart readings.";
@@ -194,10 +197,10 @@ export function initPanels({ specs, timeline }) {
     const width = 300, height = 150, x = value => (value - x0) / (x1 - x0) * width, y = value => height - (value - y0) / (y1 - y0) * height;
     const mx = pairs.reduce((sum, pair) => sum + pair.x, 0) / pairs.length, my = pairs.reduce((sum, pair) => sum + pair.y, 0) / pairs.length;
     const slope = pairs.reduce((sum, pair) => sum + (pair.x - mx) * (pair.y - my), 0) / (pairs.reduce((sum, pair) => sum + (pair.x - mx) ** 2, 0) || 1);
-    const dots = pairs.map(pair => `<circle cx="${x(pair.x)}" cy="${y(pair.y)}" r="4"/><circle class="hit" cx="${x(pair.x)}" cy="${y(pair.y)}" r="9" data-open-day="${pair.date}" data-tip="${say(connection.leftKey, pair.x)}, then ${say(connection.rightKey, pair.y)}|${dateLabel(pair.date, { month: "short", day: "numeric", year: "numeric" })}"/>`).join("");
+    const dots = pairs.map(pair => `<path class="dot" data-dot="${x(pair.x)},${y(pair.y)}"/><circle class="hit" cx="${x(pair.x)}" cy="${y(pair.y)}" r="9" data-open-day="${pair.date}" data-tip="${say(connection.leftKey, pair.x)}, then ${say(connection.rightKey, pair.y)}|${dateLabel(pair.date, { month: "short", day: "numeric", year: "numeric" })}"/>`).join("");
     const axis = (key, low, high) => `<span>${say(key, low, false)}</span><b>${escape(specs[key].title)}${specs[key].unit && key !== "sleepDuration" ? ` (${specs[key].unit})` : ""}</b><span>${say(key, high, false)}</span>`;
     const actual = key => { const list = pairs.map(pair => pair[key]); return [Math.min(...list), Math.max(...list)]; };
-    return `<div class="scatter"><div class="scatter-y">${axis(connection.rightKey, ...actual("y").reverse())}</div><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(connection.summary)}"><line class="fit" x1="0" x2="${width}" y1="${y(my + slope * (x0 - mx))}" y2="${y(my + slope * (x1 - mx))}"/>${dots}</svg><div class="scatter-x">${axis(connection.leftKey, ...actual("x"))}</div></div>`;
+    return `<div class="scatter"><div class="scatter-y">${axis(connection.rightKey, ...actual("y").reverse())}</div><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(connection.summary)}"><path class="fit" data-line="0,${y(my + slope * (x0 - mx))} ${width - .01},${y(my + slope * (x1 - mx))}"/>${dots}</svg><div class="scatter-x">${axis(connection.leftKey, ...actual("x"))}</div></div>`;
   }
 
   function renderConnections() {
@@ -207,6 +210,7 @@ export function initPanels({ specs, timeline }) {
         <p>${escape(connection.strength)} link (r ${connection.score > 0 ? "+" : "−"}${Math.abs(connection.score).toFixed(2)}) across ${connection.samples} ${connection.lag ? "day pairs" : "days"}.</p>
         ${connectionPlot(connection)}
       </article>`).join("") : '<div class="signal-loading">No pattern stands out from day-to-day noise right now.</div>';
+    pixelate($("#connectionsGrid"));
   }
 
   document.addEventListener("click", event => {

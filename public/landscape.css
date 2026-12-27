@@ -14,7 +14,7 @@ body { background: #0b110e; }
 .land-dial { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .sundial { position: sticky; top: 12px; width: fit-content; margin: 12px 16px 0 auto; display: grid; justify-items: end; gap: 4px; pointer-events: auto; }
 .sundial[hidden], .dial-row button[hidden] { display: none; }
-#dial { display: block; width: 94px; height: 94px; margin-right: 6px; border-radius: 50%; cursor: grab; touch-action: none; }
+#dial { display: block; width: 116px; height: 116px; margin-right: 6px; cursor: grab; touch-action: none; }
 #dial.turning { cursor: grabbing; }
 .dial-row { display: flex; background: rgb(9 15 13 / .82); }
 .dial-row button, .dial-date { height: 36px; border: 0; background: none; color: #f1f5ef; font: 500 14px/36px Archivo, sans-serif; }
@@ -26,6 +26,13 @@ body { background: #0b110e; }
 @media (hover: hover) { .dial-row button:not(:disabled):hover, .dial-date:hover { background: #f1f5ef; color: #0b110e; } }
 .dial-row button:focus-visible, #dial:focus-visible, .dial-date:focus-within { outline: 2px solid #ffd76a; outline-offset: 1px; }
 .scene-tags { position: absolute; inset: 0; }
+/* The day being crossed into, and the way back from the top. */
+.day-title { position: absolute; z-index: 1; top: 21%; left: 0; right: 0; margin: 0; text-align: center; pointer-events: none; }
+.day-title:not(.shown) { visibility: hidden; }
+/* The day's labels wait until its name has been read. */
+.day-title.shown ~ .scene-tags { visibility: hidden; }
+.day-cue { position: absolute; z-index: 1; top: 16px; left: 50%; transform: translateX(-50%); cursor: pointer; }
+.day-cue[hidden] { display: none; }
 .scene-tags a { position: absolute; top: 0; left: 0; padding: 3px 8px; background: rgb(9 15 13 / .82); color: #f1f5ef; font: 500 14px/1.35 Archivo, sans-serif; text-decoration: none; white-space: nowrap; }
 .scene-tags a[hidden] { display: none; }
 .scene-tags a:hover, .scene-tags a:focus-visible { background: #f1f5ef; color: #0b110e; outline: none; }

@@ -1,0 +1,165 @@
+/* Text and controls take their colour from the scene, not from white on black.
+   Labels in the landscape: the colour of the thing they name, in dark ink by day and lit by night.
+   Controls: the sundial's sandstone. Everything on the ground: cream, moss, and the metric's own colour. */
+@font-face { font-family: Jersey; src: url("/fonts/jersey10-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --px: 4px; --pixel: Jersey, Archivo, sans-serif;
+  /* The face is drawn on a 1400/75 grid, so these sizes put its blocks on whole and half pixels. */
+  --face-label: 23.33px; --face-title: 37.33px; --face-large: 56px;
+  --ink: #f6ecd0; --muted: #c9d0ab; --rule: rgb(236 226 180 / .26); --earth: #16291f; --shade: #14261d;
+  --stone: #cbbf9b; --stone-light: #e6dcbd; --stone-dark: #857852; --engraved: #2a2212;
+  --t-heart: #ffb5a8; --t-sleep: #cdc5ff; --t-steps: #ffdb66; --t-workouts: #a8e39c; --t-energy: #ffb179; --t-river: #a6dcff; --t-mist: #d9ebe8; --t-time: #fff0ba; --t-cloud: #e4ebfa;
+  --halo: #131a38;
+}
+:root[data-day-phase="day"]:not([data-animated-background="off"]) {
+  --stone: #dfd2ae; --stone-light: #f6eed3; --shade: #17301c; --halo: #f7f2dc;
+}
+/* The scene's own labels switch to ink against a bright sky. */
+:root[data-day-phase="day"]:not([data-animated-background="off"]) :is(.scene-tags, .land-nav, .day-title, .day-cue) {
+  --t-heart: #8d1d1b; --t-sleep: #3c2e94; --t-steps: #664300; --t-workouts: #154b28; --t-energy: #873005; --t-river: #0b436d; --t-mist: #2a4851; --t-time: #4d3800; --t-cloud: #2f3d59;
+}
+:is([data-tone="heart"], [data-tone="restingHeart"], [data-tone="cardio"], .signal-group.heart) { --tone: var(--t-heart); }
+:is([data-tone^="sleep"], [data-tone="deepSleep"], [data-tone="remSleep"], [data-tone="temperature"], .signal-group.sleep) { --tone: var(--t-sleep); }
+:is([data-tone="steps"], [data-tone="activeMinutes"], [data-tone="zoneMinutes"], .signal-group.activity) { --tone: var(--t-steps); }
+:is([data-tone="workouts"], [data-tone="distance"], [data-tone="floors"], [data-tone="altitude"], [data-tone="weight"], .signal-group.body) { --tone: var(--t-workouts); }
+:is([data-tone="activeEnergy"], [data-tone="totalCalories"]) { --tone: var(--t-energy); }
+:is([data-tone="hrv"], [data-tone="spo2"]) { --tone: var(--t-river); }
+[data-tone="respiratory"] { --tone: var(--t-mist); }
+[data-tone="now"] { --tone: var(--t-time); }
+[data-tone="readiness"] { --tone: var(--t-cloud); }
+
+body { background: var(--earth); color: var(--ink); }
+.land { background: var(--earth); }
+.land-end { background: linear-gradient(transparent, var(--earth)); }
+
+/* Landscape labels: a crisp outline in the sky's colour instead of a box. */
+.scene-tags a, .land-nav .section-nav a, .day-title, .day-cue {
+  text-shadow: 1px 0 var(--halo), -1px 0 var(--halo), 0 1px var(--halo), 0 -1px var(--halo), 1px 1px var(--halo), -1px 1px var(--halo), 1px -1px var(--halo), -1px -1px var(--halo), 2px 0 var(--halo), -2px 0 var(--halo), 0 2px var(--halo), 0 -2px var(--halo);
+}
+.scene-tags a { padding: 2px 4px; background: none; color: var(--tone, var(--t-time)); font-size: 16px; font-weight: 650; letter-spacing: .005em; }
+.scene-tags a:hover, .scene-tags a:focus-visible { background: none; color: var(--tone, var(--t-time)); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.scene-tags a:focus-visible { outline: 2px solid var(--tone, var(--t-time)); }
+.scene-tags a[data-tone="connect"] { padding: 9px 16px; background: var(--stone); color: var(--engraved); text-shadow: none; }
+
+/* Sandstone, cut like the sundial. */
+.dial-row, main .segmented button.active, .metric-picker button[aria-pressed="true"], .metric-picker select.active, .history-controls button.active, .mark-tip, .timeline-tip, .toast, [data-animated-background="off"] .dial-row {
+  border: 0; background: var(--stone); color: var(--engraved); box-shadow: inset var(--px) var(--px) var(--stone-light), inset calc(-1 * var(--px)) calc(-1 * var(--px)) var(--stone-dark); text-shadow: none;
+}
+.dial-row button, .dial-date { color: var(--engraved); font-weight: 600; }
+#dialNow { background: #7a3d14; color: #fff0c9; }
+@media (hover: hover) { .dial-row button:not(:disabled):hover, .dial-date:hover { background: rgb(60 44 14 / .2); color: var(--engraved); } #dialNow:not(:disabled):hover { background: #5f2d0c; color: #fff0c9; } }
+.mark-tip, .timeline-tip { padding: 9px 13px; }
+.mark-tip strong, .timeline-tip strong { color: var(--engraved); }
+.mark-tip span, .timeline-tip span { color: #4a3e22; }
+
+.land-nav .section-nav, [data-animated-background="off"] .land-nav .section-nav { background: none; }
+.land-nav .section-nav a { color: var(--t-time); font-weight: 650; font-size: 15px; }
+.land-nav .section-nav a:hover, .land-nav .section-nav a:focus-visible { background: none; color: var(--t-time); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+@media (max-width: 760px) {
+  .land-nav .section-nav, [data-animated-background="off"] .land-nav .section-nav { background: var(--stone); box-shadow: inset 0 var(--px) var(--stone-light); }
+  .land-nav .section-nav a, .land-nav .section-nav a:hover { color: var(--engraved); font-size: 14px; font-weight: 600; text-shadow: none; }
+  .scene-tags a { font-size: 14px; }
+}
+
+/* On the ground. */
+.station, .descent main { color: var(--ink); text-shadow: 0 1px var(--shade), 0 0 8px var(--shade), 0 0 14px var(--shade); }
+.descent { --muted: #c9d0ab; --rule: rgb(236 226 180 / .26); }
+.station h1, main .panel h2, main .signal-heading h2, .timeline-day-head h3, .connection-card h3, .signal-group h3 { color: #ffe9b0; }
+.station :is(#dateLabel, .in-scene, .metric-card p, .readiness-basis, .sync-state), .station .readiness-reasons small { color: var(--muted); }
+.station .readiness-reasons li { border-top-color: var(--rule); }
+.station .readiness-note strong { color: var(--ink); }
+.station .live-heart .metric-value :is(strong, span) { color: var(--t-heart); }
+.timeline-readout strong { color: var(--tone, var(--ink)); }
+.timeline-readout p { color: var(--ink); }
+.signal-value strong { color: var(--tone, var(--ink)); }
+.signal-card-head, .signal-heading > p { color: var(--ink); }
+.timeline-facts dd { color: #ffe9b0; }
+.descent main svg text { fill: var(--ink); stroke: var(--shade); }
+.descent main svg .grid { stroke: rgb(246 236 208 / .2); }
+main .panel-figure { color: var(--t-sleep); }
+.day-list strong { color: #ffe9b0; }
+
+/* Quiet controls: words until they are chosen. */
+.metric-picker button { border-color: transparent; background: none; color: var(--tone, var(--ink)); text-shadow: 0 1px var(--shade), 0 0 8px var(--shade); }
+.metric-picker button[aria-pressed="true"] canvas { filter: none; }
+@media (hover: hover) { .metric-picker button:not([aria-pressed="true"]):hover { border-color: transparent; background: rgb(246 236 208 / .13); } }
+main .segmented, .descent main .segmented, .history-controls { border: 0; background: rgb(246 236 208 / .1); }
+main .segmented button, .history-controls button { color: var(--ink); }
+main :is(select, input[type="date"], .timeline-step), .timeline-section input[type="date"], .station :is(.mode-button, .icon-button, .connect-button) { border: 1px solid rgb(246 236 208 / .42); background: color-mix(in srgb, var(--earth) 72%, transparent); color: var(--ink); color-scheme: dark; }
+.metric-picker select.active { color-scheme: light; }
+main select option, .timeline-section option { background: var(--earth); color: var(--ink); }
+.descent main .timeline-table summary { background: none; text-decoration: underline; text-underline-offset: 4px; }
+.level-1 { fill: color-mix(in oklab, var(--green) 22%, #2a4433); background: color-mix(in oklab, var(--green) 22%, #2a4433); }
+.level-2 { fill: color-mix(in oklab, var(--green) 42%, #2a4433); background: color-mix(in oklab, var(--green) 42%, #2a4433); }
+.level-3 { fill: color-mix(in oklab, var(--green) 62%, #2a4433); background: color-mix(in oklab, var(--green) 62%, #2a4433); }
+.level-4 { fill: color-mix(in oklab, var(--green) 82%, #2a4433); background: color-mix(in oklab, var(--green) 82%, #2a4433); }
+[data-kind="heart"] { --green: #f08c80; }
+[data-kind="sleep"] { --green: #a99ff8; }
+[data-kind="activity"] { --green: #e0ab35; }
+
+.history-dialog { border-color: var(--stone-dark); background: #1b3227; color: var(--ink); }
+.history-head h2 { color: #ffe9b0; }
+.history-dialog :is(.history-note, .history-head p, .history-stat span) { color: var(--muted); }
+.site-footer, .footer-meta a { color: var(--ink); }
+
+
+/* One pixel throughout: lettering cut from blocks, lines and dots on the landscape's grid. */
+:where(.scene-tags a, .day-title, .day-cue, .dial-row button, .dial-date, .land-nav .section-nav a, .station h1, .station #dateLabel, main .panel h2, main .signal-heading h2, .timeline-day-head h3, .timeline-day-body h4, .connection-card h3, .signal-group h3, .history-head h2, .history-close,
+  .station .metric-value :is(strong, span), .station .readiness-ring span, .station .readiness-note strong, .timeline-readout strong, .timeline-facts dd, .timeline-facts small, .signal-value :is(strong, span), .history-stat strong, .history-heart-summary :is(strong, dd), main .panel-figure, .day-list strong, .recap-table td, .readiness-reasons b,
+  .metric-picker button, main .segmented button, main .timeline-step, .history-controls button, .station :is(.mode-button, .icon-button, .connect-button), main select, main input[type="date"], .mark-tip strong, .timeline-tip strong, .battery, .device-info h2) { font-family: var(--pixel) !important; font-size: var(--face-label) !important; font-weight: 400 !important; font-stretch: normal !important; font-synthesis: none; letter-spacing: .01em !important; }
+main svg text, .history-chart text { font-family: var(--pixel) !important; font-size: 18.67px !important; }
+.station h1 { font-size: 74.67px !important; line-height: 1; }
+.day-title { font-size: calc(var(--px) * 18.667) !important; line-height: 1; color: var(--t-time); }
+:is(main .panel h2, main .signal-heading h2, .history-head h2) { font-size: 46.67px !important; line-height: 1; }
+:is(.timeline-day-head h3, .timeline-facts dd, .signal-value strong, .history-stat strong, .signal-group h3) { font-size: var(--face-title) !important; line-height: 1.1; }
+:is(.connection-card h3, .station .readiness-note strong) { font-size: 28px !important; line-height: 1.1; }
+.timeline-readout strong { font-size: 74.67px !important; line-height: .85 !important; }
+.station .live-heart .metric-value strong { font-size: 93.33px !important; line-height: .8; }
+.history-heart-summary > div > strong { font-size: 74.67px !important; }
+.station .readiness-ring span { font-size: var(--face-title) !important; line-height: 1; }
+/* Lettering in the scene grows with its pixels on large screens. */
+.scene-tags a, .day-cue { font-size: max(23.33px, calc(var(--px) * 7)) !important; line-height: 1.1; }
+.dial-row button, .dial-date, .land-nav .section-nav a { font-size: max(21px, calc(var(--px) * 5.833)) !important; }
+.dial-row button, .dial-date { height: max(40px, calc(var(--px) * 9)); line-height: max(40px, calc(var(--px) * 9)); }
+.dial-row button { min-width: 40px; }
+.dial-date { padding: 0 6px; }
+#dialNow { padding: 0 14px; }
+.day-cue { height: 40px; padding: 0 10px; border: 0; background: none; color: var(--t-time); }
+.day-cue::before { content: ""; display: inline-block; width: calc(5 * var(--px)); height: calc(3 * var(--px)); margin-right: 10px; background: currentColor; clip-path: polygon(40% 0, 60% 0, 60% 33.4%, 80% 33.4%, 80% 66.7%, 100% 66.7%, 100% 100%, 0 100%, 0 66.7%, 20% 66.7%, 20% 33.4%, 40% 33.4%); }
+@media (pointer: coarse) { .day-cue::before { transform: scaleY(-1); } }
+.day-cue:hover, .day-cue:focus-visible { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.day-cue:focus-visible { outline: 2px solid var(--t-time); }
+.metric-picker button { height: auto; min-height: 48px; padding: 4px 14px 4px 8px; }
+
+.station .readiness-ring, .overview .readiness-ring { width: auto; height: auto; background: none; box-shadow: none; }
+.readiness-ring canvas { display: block; image-rendering: pixelated; }
+.readiness-ring span { position: absolute; }
+main svg :is(.line, .band, .bar, .dot, .fit), .sparkline path, .station .sparkline path, .signal-spark path, .history-chart svg path { stroke: none; vector-effect: none; shape-rendering: crispEdges; }
+.timeline-section .line, .timeline-section .dot { fill: var(--green); }
+.station .sparkline path { fill: var(--t-heart); }
+.station .sparkline .area { fill: rgb(255 181 168 / .2); }
+.signal-spark path { fill: var(--signal-color); }
+.scatter .dot { fill: #dfe6b4; opacity: .75; }
+.scatter .fit { fill: #ffb179; }
+.history-chart .line { fill: #b9e79a; }
+.history-chart .zone-light { fill: #39c6f3; } .history-chart .zone-moderate { fill: #55d47b; } .history-chart .zone-vigorous { fill: #ffb62e; } .history-chart .zone-peak { fill: #ec6c68; }
+.history-chart .heart-whisker { stroke-linecap: butt; stroke-width: var(--px); }
+main svg .grid, .descent main svg .grid { stroke-width: var(--px); stroke-dasharray: var(--px) calc(3 * var(--px)); shape-rendering: crispEdges; stroke: rgb(246 236 208 / .16); }
+main svg .cross { stroke: rgb(255 240 186 / .6); stroke-width: var(--px); shape-rendering: crispEdges; }
+.timeline-overview .window { stroke-width: var(--px); shape-rendering: crispEdges; }
+.sleep-schedule .awake { stroke-width: var(--px); stroke-dasharray: var(--px); shape-rendering: crispEdges; }
+
+.station .readiness-ring { position: relative; display: grid; place-items: center; }
+.day-title { opacity: 1; }
+
+@media (max-width: 760px) {
+  :root { --face-label: 21px; }
+  .land-nav .section-nav a { padding: 14px 4px !important; font-size: 21px !important; }
+  .scene-tags a, .day-cue { font-size: 23.33px !important; }
+  .day-cue { left: 8px; transform: none; max-width: 180px; height: auto; min-height: 44px; padding: 4px 8px; line-height: 1.1; text-align: left; }
+  .day-title { top: 27%; padding: 0 16px; font-size: 46.67px !important; }
+  .station h1 { font-size: 56px !important; }
+  :is(main .panel h2, main .signal-heading h2, .history-head h2) { font-size: var(--face-title) !important; }
+  .timeline-readout strong { font-size: 56px !important; }
+  .timeline-day-head h3 { font-size: 28px !important; }
+}

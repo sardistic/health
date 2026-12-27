@@ -1,5 +1,5 @@
 import { CUMULATIVE, metricKind, standing, usualRange, withoutStrays } from "/analysis.js?v=3";
-import { icon, paint, styleOf } from "/art.js?v=1";
+import { icon, paint, pixelate, PIXEL, styleOf } from "/art.js?v=2";
 const DAY = 86400000;
 const PRESETS = { "2W": 13, "1M": 30, "3M": 91, "1Y": 365 };
 const MIN_SPAN = 7;
@@ -53,7 +53,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
   const chartLayers = layers(chart), dayLayers = { heart: layers($("#timelineHeart")), steps: layers($("#timelineSteps")) };
   $("#timelineMetric").replaceChildren(new Option("More metrics", ""), ...METRIC_KEYS.filter(key => !FEATURED.includes(key)).map(key => new Option(specs[key].title, key)));
   $("#timelineMetrics").prepend(...FEATURED.map(key => {
-    const button = document.createElement("button"); button.type = "button"; button.dataset.metric = key;
+    const button = document.createElement("button"); button.type = "button"; button.dataset.metric = button.dataset.tone = key;
     button.append(icon(key), SHORT[key] || specs[key].title); button.addEventListener("click", () => setMetric(key)); return button;
   }));
 
@@ -109,10 +109,10 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
 
   function marks(list, size, x, y, base, step) {
     if (spec().kind === "bar") {
-      const width = Math.max(1, Math.min(24, step * size - (step * size > 5 ? 2 : .5)));
+      const slot = step * size, width = Math.max(1, Math.min(6, Math.floor(slot / PIXEL) - (slot > PIXEL * 2 ? 1 : 0))) * PIXEL;
       return list.map(item => {
-        const top = y(item.value);
-        return `<rect class="bar" x="${x(item.day) - width / 2}" y="${top}" width="${width}" height="${Math.max(0, base - top)}"/>`;
+        const tall = Math.max(item.value > 0 ? 1 : 0, Math.round((base - y(item.value)) / PIXEL)) * PIXEL;
+        return `<rect class="bar" x="${Math.round((x(item.day) - width / 2) / PIXEL) * PIXEL}" y="${base - tall}" width="${width}" height="${tall}"/>`;
       }).join("");
     }
     const maxGap = SPARSE.has(metric) ? 60 : size * 1.5 + 1;
@@ -122,11 +122,11 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
       if (run && item.day - run.at(-1).day <= maxGap) run.push(item);
       else runs.push([item]);
     }
-    const line = (run, key) => run.map((item, index) => `${index ? "L" : "M"}${x(item.day)},${y(item[key] ?? item.value)}`).join("");
+    const line = (run, keys) => run.map(item => [x(item.day), ...keys.map(key => y(item[key] ?? item.value))].join()).join(" ");
     return runs.map(run => {
-      if (run.length === 1) return `<circle class="dot" cx="${x(run[0].day)}" cy="${y(run[0].value)}" r="3"/>`;
-      const band = Number.isFinite(run[0].min) ? `<path class="band" d="${line(run, "max")}${line([...run].reverse(), "min").replace("M", "L")}Z"/>` : "";
-      return `${band}<path class="line" d="${line(run, "value")}"/>`;
+      if (run.length === 1) return `<path class="dot" data-dot="${line(run, ["value"])}"/>`;
+      const band = Number.isFinite(run[0].min) ? `<path class="band" data-band="${line(run, ["max", "min"])}"/>` : "";
+      return `${band}<path class="line" data-line="${line(run, ["value"])}"/>`;
     }).join("");
   }
 
@@ -141,7 +141,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
 
   let plot;
   function drawChart() {
-    const width = chart.clientWidth, height = 318, left = 4, right = 52, top = 20, base = height - 28;
+    const width = chart.clientWidth, height = Math.max(318, PIXEL * 76), left = 4, right = 52, top = 20, base = height - 28;
     if (!width) return;
     const [from, to] = view, step = (width - left - right) / (to - from + 1);
     const x = day => left + (day - from + .5) * step;
@@ -159,15 +159,16 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
     }).join("");
     const picked = selected !== null && selected >= from && selected <= to ? `<rect class="picked" x="${x(selected) - Math.max(step, 3) / 2}" y="${top}" width="${Math.max(step, 3)}" height="${base - top}"/>` : "";
     const cross = hover ? `<line class="cross" x1="${x(hover.day)}" x2="${x(hover.day)}" y1="${top}" y2="${base}"/>` : "";
-    const art = drawn && list.length > 0, key = [art, metric, from, to, width, version].join();
+    const art = drawn && list.length > 0, key = [art, metric, from, to, width, version, PIXEL].join();
     chart.classList.toggle("drawn", art);
     if (art && key !== chartLayers.key) {
       const sorted = list.map(item => item.value).sort((a, b) => a - b);
       paint(chartLayers.canvas, { width: width - right + 6, height, base, style: styleOf(metric), slot: step * size, gap: SPARSE.has(metric) ? 60 : size * 1.5 + 1, capAbove: metricKind(metric) === "heart" ? y(sorted[Math.floor(sorted.length * .8)]) : -1,
         items: list.map(item => ({ x: x(item.day), y: y(item.value), at: item.day, value: item.value, seed: Math.floor(item.day), ...(Number.isFinite(item.max) ? { far: y(item.max) } : {}) })) });
     }
-    chartLayers.key = key;
+    chartLayers.key = key; chart.style.minHeight = `${height}px`;
     chartLayers.front.innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true"><defs><clipPath id="timelinePlot"><rect x="${left}" y="0" width="${width - left - right}" height="${height}"/></clipPath></defs>${grid}<g clip-path="url(#timelinePlot)">${picked}${art ? "" : marks(list, size, x, y, base, step)}${cross}</g>${labels}</svg>${list.length ? "" : `<p class="timeline-empty">${items.length ? "Nothing recorded in this stretch." : "No history recorded for this metric."}</p>`}`;
+    pixelate(chartLayers.front);
     chart.setAttribute("aria-label", `${spec().title} from ${label(from, { dateStyle: "medium" })} to ${label(to, { dateStyle: "medium" })}. Arrow keys change the selected day.`);
     $("#timelineScale").textContent = size === 1 ? "Daily values" : `${size === 7 ? "Weekly" : "30-day"} ${metric === "workouts" ? "totals" : "averages"}, zoom in for days`;
   }
@@ -187,6 +188,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
       <rect class="shade" x="0" y="0" width="${start}" height="${height}"/><rect class="shade" x="${end}" y="0" width="${Math.max(0, width - end)}" height="${height}"/>
       <rect class="window" x="${start + .5}" y=".5" width="${Math.max(2, end - start - 1)}" height="${height - 1}"/>
       <rect class="grip" x="${clamp(start - 2, 0, width - 5)}" y="18" width="5" height="20"/><rect class="grip" x="${clamp(end - 3, 0, width - 5)}" y="18" width="5" height="20"/></svg>`;
+    pixelate(overview);
     $("#timelineFirst").textContent = items.length ? label(first, { month: "short", day: "numeric", year: "numeric" }) : "";
     $("#timelineSpan").textContent = `${label(view[0], { month: "short", day: "numeric", year: "numeric" })} – ${label(view[1], { month: "short", day: "numeric", year: "numeric" })}`;
     const span = view[1] - view[0];
@@ -246,6 +248,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
   async function loadTimeline() {
     const id = ++requestId, wanted = metric;
     chart.classList.add("loading");
+    $("#timelineValue").dataset.tone = wanted;
     chart.dataset.kind = overview.dataset.kind = metricKind(wanted);
     document.querySelectorAll("#timelineMetrics [data-metric]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.metric === wanted)));
     $("#timelineMetric").value = FEATURED.includes(wanted) ? "" : wanted; $("#timelineMetric").classList.toggle("active", !FEATURED.includes(wanted));
@@ -331,7 +334,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
   function setMetric(key) { metric = key; if (started) loadTimeline(); }
 
   function drawDayChart(host, kind, at = null) {
-    const layer = dayLayers[kind], width = host.clientWidth, height = kind === "heart" ? 220 : 150, left = 4, right = 52, top = 12, base = height - 24;
+    const layer = dayLayers[kind], width = host.clientWidth, height = Math.max(kind === "heart" ? 220 : 150, PIXEL * (kind === "heart" ? 54 : 38)), left = 4, right = 52, top = 12, base = height - 24;
     const list = moment?.series[kind] || [];
     if (!list.length || !width) {
       layer.canvas.width = 0; layer.canvas.style.height = "0"; layer.key = "";
@@ -346,7 +349,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
     const grid = ticks(low, high, kind === "heart" ? 4 : 2).map(value => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(value)}" y2="${y(value)}"/><text x="${width - right + 8}" y="${y(value) + 4}">${value.toLocaleString()}</text>`).join("");
     const hours = [0, 6, 12, 18, 24].map(hour => `<text x="${x(start + hour * 3600000)}" y="${height - 5}" text-anchor="${hour === 0 ? "start" : hour === 24 ? "end" : "middle"}">${hour === 0 || hour === 24 ? "12 AM" : hour === 12 ? "Noon" : `${hour % 12} ${hour < 12 ? "AM" : "PM"}`}</text>`).join("");
     let body;
-    const key = [moment.date, moment.generatedAt, width].join();
+    const key = [moment.date, moment.generatedAt, width, PIXEL].join();
     if (drawn && key !== layer.key) paint(layer.canvas, {
       width: width - right + 6, height, base, slot: (width - left - right) / 24, gap: 15 * 60000, capAbove: y(100), style: styleOf(kind),
       sky: kind === "heart" ? moment.series.sleep.map(item => [x(Date.parse(item.start)), x(Date.parse(item.end))]).filter(item => item[1] - item[0] > 2) : [],
@@ -364,15 +367,16 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
         const run = runs.at(-1);
         if (run && Date.parse(item.time) - Date.parse(run.at(-1).time) <= 15 * 60000) run.push(item); else runs.push([item]);
       }
-      const line = (run, key) => run.map((item, index) => `${index ? "L" : "M"}${x(Date.parse(item.time))},${y(item[key] ?? item.value)}`).join("");
-      body = sleep + runs.map(run => run.length === 1 ? `<circle class="dot" cx="${x(Date.parse(run[0].time))}" cy="${y(run[0].value)}" r="2"/>` : `<path class="band" d="${line(run, "max")}${line([...run].reverse(), "min").replace("M", "L")}Z"/><path class="line" d="${line(run, "value")}"/>`).join("");
+      const line = (run, keys) => run.map(item => [x(Date.parse(item.time)), ...keys.map(key => y(item[key] ?? item.value))].join()).join(" ");
+      body = sleep + runs.map(run => run.length === 1 ? `<path class="dot" data-dot="${line(run, ["value"])}"/>` : `<path class="band" data-band="${line(run, ["max", "min"])}"/><path class="line" data-line="${line(run, ["value"])}"/>`).join("");
     } else {
-      const hour = (width - left - right) / ((end - start) / 3600000);
-      body = list.map(item => `<rect class="bar" x="${x(Date.parse(item.time)) + 1}" y="${y(item.value)}" width="${Math.max(1, hour - 2)}" height="${base - y(item.value)}"/>`).join("");
+      const wide = Math.max(1, Math.round((width - left - right) / ((end - start) / 3600000) / PIXEL) - 1) * PIXEL;
+      body = list.map(item => { const tall = Math.max(1, Math.round((base - y(item.value)) / PIXEL)) * PIXEL; return `<rect class="bar" x="${Math.round(x(Date.parse(item.time)) / PIXEL) * PIXEL}" y="${base - tall}" width="${wide}" height="${tall}"/>`; }).join("");
     }
     const offset = kind === "steps" ? 1800000 : 0;
     const cross = at === null ? "" : `<line class="cross" x1="${x(at + offset)}" x2="${x(at + offset)}" y1="${top}" y2="${base}"/>`;
     layer.front.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="${kind === "heart" ? "Heart rate" : "Steps per hour"} on ${escape($("#timelineDayTitle").textContent)}">${grid}${body}${cross}${hours}</svg>`;
+    pixelate(layer.front);
     host.scale = { start, end, left, right, width, offset, x };
   }
 
@@ -517,6 +521,11 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
     draw();
     if (moment) renderMoment();
   }).observe(chart);
+
+  addEventListener("pixelchange", () => {
+    document.querySelectorAll("#timelineMetrics [data-metric] canvas").forEach(old => old.replaceWith(icon(old.parentElement.dataset.metric)));
+    if (started) { draw(); if (moment) renderMoment(); }
+  });
 
   // Reading the full history is expensive, so wait until the section is close.
   new IntersectionObserver((entries, observer) => {

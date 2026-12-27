@@ -1,6 +1,7 @@
-import { initLandscape } from "/landscape.js?v=4";
-import { initTimeline } from "/timeline.js?v=6";
-import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=4";
+import { initLandscape } from "/landscape.js?v=6";
+import { initTimeline } from "/timeline.js?v=8";
+import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=5";
+import { pixelate } from "/art.js?v=2";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -46,15 +47,16 @@ try { animatedBackground = localStorage.getItem(BACKGROUND_STORAGE_KEY) !== "off
 setAnimatedBackground(animatedBackground);
 
 function pathFor(values, width = 100, height = 40) {
-  if (!values.length) return "";
+  if (!values.length) return [];
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-  return values.map((value, index) => `${index ? "L" : "M"}${(index / Math.max(values.length - 1, 1)) * width},${height - ((value - min) / span) * (height - 6) - 3}`).join(" ");
+  return values.map((value, index) => [(index / Math.max(values.length - 1, 1)) * width, height - ((value - min) / span) * (height - 6) - 3]);
 }
 
 function sparkline(element, values, area = false) {
   if (!values.length) return element.innerHTML = '<span class="muted">Awaiting data</span>';
   const path = pathFor(values);
-  element.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none">${area ? `<path class="area" d="${path} L100,40 L0,40 Z"/>` : ""}<path d="${path}"/></svg>`;
+  element.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none">${area ? `<path class="area" data-band="${path.map(point => `${point.join()},40`).join(" ")}"/>` : ""}<path data-line="${path.map(point => point.join()).join(" ")}"/></svg>`;
+  pixelate(element);
 }
 
 const insightMetricSpecs = {
@@ -139,6 +141,7 @@ function renderInsights(data) {
         <p class="${current.state === "above" || current.state === "below" ? "notable" : ""}"><b>${current.label}</b><span>${current.range}</span></p>
       </article>`;
     }).join("")}</div></section>`).join("") : '<div class="signal-loading">No additional synced signals are available yet.</div>';
+  pixelate($("#signalGrid"));
 }
 
 async function loadInsights(days = 90, renderAtlas = true) {
@@ -231,12 +234,12 @@ function updateView(next) {
   }
   if (heartMode !== "bluetooth") {
     const latest = next.heart.at(-1), minutes = Math.round((latest?.[0] || 0) * 60);
-    $("#heartValue").textContent = latest ? format(latest[1]) : "--";
-    $("#heartFreshness").textContent = latest ? `At ${new Date(Date.UTC(2020, 0, 1, 0, minutes)).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}` : next.state === "loading" ? "Loading" : next.state === "failed" ? "This day couldn't be loaded" : "No reading by this time";
+    $("#heartValue").textContent = latest ? format(next.full ? average(next.heart.map(item => item[1])) : latest[1]) : "--";
+    $("#heartFreshness").textContent = latest && next.full ? "Average for the day" : latest ? `At ${new Date(Date.UTC(2020, 0, 1, 0, minutes)).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}` : next.state === "loading" ? "Loading" : next.state === "failed" ? "This day couldn't be loaded" : "No reading by this time";
     $("#heartFreshness").title = "";
     sparkline($("#heartSpark"), next.heart.map(item => item[1]).slice(-120), true);
   }
-  if (!before.live && next.date === before.date && next.day === before.day && next.state === before.state) return;
+  if (!before.live && next.date === before.date && next.day === before.day && next.state === before.state && next.full === before.full) return;
   if (!next.isPast) {
     if (dashboard && before.isPast) renderToday(dashboard);
     panels.showDay(null);
@@ -504,7 +507,7 @@ function renderHeartChart(items, data) {
     const previous = points[index];
     if (!Number.isFinite(point.time) || !Number.isFinite(previous.time) || point.time - previous.time > expectedGap * 2.5) return "";
     const zone = heartZone((point.item.value + previous.item.value) / 2);
-    return `<line class="heart-trace zone-${zone.key}" x1="${previous.x}" y1="${previous.y}" x2="${point.x}" y2="${point.y}"/>`;
+    return `<path class="heart-trace zone-${zone.key}" data-line="${previous.x},${previous.y} ${point.x},${point.y}"/>`;
   }).join("");
 
   const labelCount = { "1h": 4, "6h": 4, "24h": 6, "73h": 7, "7d": 7, "30d": 6, "90d": 3 }[historyRange];
@@ -570,6 +573,7 @@ function renderHistory(data) {
   const values = items.map(spec.value);
   if (historyMetric === "heart") {
     $("#historyChart").innerHTML = renderHeartChart(items, data);
+    pixelate($("#historyChart"));
     $("#historyLegend").innerHTML = heartZones.map(zone => `<span><i class="${zone.key}"></i>${zone.label}</span>`).join("");
     $("#historyLegend").hidden = false;
     return;
@@ -598,20 +602,16 @@ function renderHistory(data) {
     const baseline = height - pad;
     marks = points.map(([x, y]) => `<rect class="bar" x="${x - barWidth / 2}" y="${y}" width="${barWidth}" height="${Math.max(2, baseline - y)}"/>`).join("");
   } else {
-    const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x},${y}`).join(" ");
+    const line = points.map(([x, y], index) => `${x},${y}`).join(" ");
     let range = "";
     if (historyMetric === "heart" && items.some(item => Number.isFinite(item.min) && Number.isFinite(item.max))) {
-      const upper = items.map((item, index) => `${index ? "L" : "M"}${points[index][0]},${yFor(item.max ?? item.value)}`).join(" ");
-      const lower = [...items].reverse().map((item, reverseIndex) => {
-        const index = items.length - reverseIndex - 1;
-        return `L${points[index][0]},${yFor(item.min ?? item.value)}`;
-      }).join(" ");
-      range = `<path class="range" d="${upper} ${lower} Z"/>`;
+      range = `<path class="range" data-band="${items.map((item, index) => `${points[index][0]},${yFor(item.max ?? item.value)},${yFor(item.min ?? item.value)}`).join(" ")}"/>`;
     }
     const [lastX, lastY] = points.at(-1);
-    marks = `${range}<path class="line" d="${line}"/><circle class="dot" cx="${lastX}" cy="${lastY}" r="4"/>`;
+    marks = `${range}<path class="line" data-line="${line}"/><path class="dot" data-dot="${lastX},${lastY}"/>`;
   }
   $("#historyChart").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${spec.title}, ${historyRangeLabels[historyRange].toLowerCase()} chart">${marks}${labelSvg}</svg>`;
+  pixelate($("#historyChart"));
 }
 
 async function loadHistory(silent = false) {
@@ -771,6 +771,8 @@ $("#sceneLabels").addEventListener("click", event => {
   event.preventDefault();
   timeline.show(tag.dataset.metric);
 });
+let resized;
+for (const type of ["resize", "pixelchange"]) addEventListener(type, () => { clearTimeout(resized); resized = setTimeout(() => pixelate(document), 150); });
 landscape = initLandscape({ onView: showView });
 landscape.setEnabled(animatedBackground);
 

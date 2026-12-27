@@ -1,7 +1,14 @@
 /* Pixel artwork shared by the landscape and the graphs over it. Each metric grows
    its own thing, so a graph is recognisable before its label is read. */
 
-export const PIXEL = 3;
+/* One pixel size for everything drawn: the landscape sets it, the rest follows. */
+export let PIXEL = 4;
+export function setPixel(size) {
+  if (size === PIXEL) return;
+  PIXEL = size;
+  document.documentElement.style.setProperty("--px", `${size}px`);
+  dispatchEvent(new Event("pixelchange"));
+}
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const hash = (x, y = 0) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 
@@ -118,8 +125,49 @@ export function paint(canvas, { width, height, base, style, items, gap = Infinit
 
 /* A small picture of what a metric grows, for its button. */
 export function icon(metric) {
-  const canvas = document.createElement("canvas"), size = 36, style = styleOf(metric);
-  paint(canvas, { width: size, height: size, base: size - 3, slot: 27, style, items: typeof style === "string" ? [[0, 24], [9, 10], [18, 19], [26, 7], [36, 22]].map(([x, y]) => ({ x, y, at: 0 })) : [{ x: 18, y: 5, value: 1, seed: 1 }], capAbove: 13 });
-  canvas.style.width = canvas.style.height = "24px"; canvas.setAttribute("aria-hidden", "true");
+  const canvas = document.createElement("canvas"), style = styleOf(metric), at = value => value * PIXEL;
+  paint(canvas, { width: at(9), height: at(9), base: at(8), slot: at(8), style, items: typeof style === "string" ? [[0, 6], [2, 3], [4, 5], [6, 2], [8, 5]].map(([x, y]) => ({ x: at(x), y: at(y), at: 0 })) : [{ x: at(4), y: 0, value: 1, seed: 1 }], capAbove: at(4) });
+  canvas.setAttribute("aria-hidden", "true");
   return canvas;
+}
+
+/* A score as a ring of blocks, filled clockwise from the top. */
+export function ring(canvas, score) {
+  const size = Math.round(96 / PIXEL) | 1, middle = size >> 1, outer = size / 2, thick = Math.max(2, Math.round(size * .12));
+  canvas.width = canvas.height = size; canvas.style.width = canvas.style.height = `${size * PIXEL}px`;
+  const c = canvas.getContext("2d");
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+    const dx = x - middle, dy = y - middle, r = Math.hypot(dx, dy);
+    if (r > outer || r <= outer - thick) continue;
+    const share = (Math.atan2(dx, -dy) / Math.PI / 2 + 1) % 1, edge = r > outer - 1;
+    rect(c, share * 100 < score ? edge ? "#b9e79a" : "#83bf68" : edge ? "#45604c" : "#2f4637", x, y, 1, 1);
+  }
+}
+
+/* Chart marks in SVG keep their data and are redrawn as blocks of the same pixel:
+   data-line "x,y …", data-band "x,top,bottom …" and data-dot "x,y", in the chart's own units. */
+export function pixelate(root) {
+  root.querySelectorAll("svg :is([data-line], [data-band], [data-dot])").forEach(mark => {
+    const grid = mark.ownerSVGElement.getScreenCTM();
+    if (!grid || !(grid.a > 0) || !(grid.d > 0)) return;
+    const wide = PIXEL / grid.a, tall = PIXEL / grid.d, points = (mark.dataset.line || mark.dataset.band || mark.dataset.dot).split(" ").map(point => point.split(",").map(Number));
+    if (mark.dataset.dot) {
+      const [x, y] = points[0];
+      mark.setAttribute("d", `M${(Math.round(x / wide) - 1) * wide},${(Math.round(y / tall) - 1) * tall}h${wide * 2}v${tall * 2}h${-wide * 2}Z`);
+      return;
+    }
+    const first = Math.floor(points[0][0] / wide), spans = [];
+    const reach = (column, low, high) => { const span = spans[column - first]; if (span) { span[0] = Math.min(span[0], low); span[1] = Math.max(span[1], high); } else spans[column - first] = [low, high]; };
+    for (let index = 0; index < Math.max(1, points.length - 1); index += 1) {
+      const a = points[index], b = points[index + 1] || a, from = Math.floor(a[0] / wide), to = Math.max(from, Math.floor(b[0] / wide));
+      for (let column = from; column <= to; column += 1) {
+        const t = [column * wide, (column + 1) * wide].map(x => clamp((x - a[0]) / (b[0] - a[0] || 1), 0, 1)), at = (key, share) => a[key] + (b[key] - a[key]) * share, last = a.length - 1;
+        reach(column, Math.min(at(1, t[0]), at(1, t[1])), Math.max(at(last, t[0]), at(last, t[1])));
+      }
+    }
+    mark.setAttribute("d", spans.map((span, index) => {
+      const top = Math.floor(span[0] / tall), rows = Math.max(1, Math.floor(span[1] / tall) - top + (mark.dataset.line ? 1 : 0));
+      return `M${(first + index) * wide},${top * tall}h${wide}v${rows * tall}h${-wide}Z`;
+    }).join(""));
+  });
 }
