@@ -1,4 +1,4 @@
-import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=2";
+import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=3";
 
 const $ = selector => document.querySelector(selector);
 const DAY = 86400000;

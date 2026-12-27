@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bests, dailySummary, matchedPairs, metricKind, readiness, shiftDate, sleepTimes, standing, usualRange, weekRecap } from "../public/analysis.js";
+import { bests, dailySummary, matchedPairs, metricKind, readiness, shiftDate, sleepTimes, standing, usualRange, weekRecap, withoutStrays } from "../public/analysis.js";
 import { buildConnections, normalizeSleep, normalizeWorkouts } from "../lib/health.js";
 
 const today = "2026-12-26";
@@ -84,4 +84,12 @@ test("a finished day is described in the past tense", () => {
   const text = dailySummary({ series, today, finished: true, say: (key, value) => `${value} ${key}`, name: key => key }).join(" ");
   assert.match(text, /No sleep was recorded that night\. That day: 100 steps/);
   assert.doesNotMatch(text, /today|synced/);
+});
+
+test("a lone entry from years earlier does not stretch a graph", () => {
+  const recent = past(() => 30);
+  assert.deepEqual(withoutStrays([{ date: "2014-06-17", value: 30 }, ...recent]), recent);
+  assert.equal(withoutStrays(recent).length, 30);
+  const older = [1, 2, 3].map(day => ({ date: `2024-06-0${day}`, value: 5 }));
+  assert.equal(withoutStrays([...older, ...recent]).length, 33);
 });

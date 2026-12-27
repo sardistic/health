@@ -13,6 +13,12 @@ export const metricKind = key => Object.keys(KINDS).find(kind => KINDS[kind].inc
 // These grow through the day, so an unfinished day cannot be "below usual".
 export const CUMULATIVE = new Set(["steps", "distance", "activeEnergy", "totalCalories", "activeMinutes", "zoneMinutes", "floors", "altitude"]);
 
+// One or two entries more than a year before everything else would stretch a graph over empty years.
+export function withoutStrays(items) {
+  for (const count of [2, 1]) if (items.length > count + 5 && Date.parse(items[count].date) - Date.parse(items[count - 1].date) > 365 * DAY) return items.slice(count);
+  return items;
+}
+
 export function quantile(sorted, share) {
   const position = (sorted.length - 1) * share, below = Math.floor(position);
   return sorted[below] + ((sorted[below + 1] ?? sorted[below]) - sorted[below]) * (position - below);

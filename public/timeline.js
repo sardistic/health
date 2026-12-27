@@ -1,4 +1,4 @@
-import { CUMULATIVE, metricKind, standing, usualRange } from "/analysis.js?v=2";
+import { CUMULATIVE, metricKind, standing, usualRange, withoutStrays } from "/analysis.js?v=3";
 import { icon, paint, styleOf } from "/art.js?v=1";
 const DAY = 86400000;
 const PRESETS = { "2W": 13, "1M": 30, "3M": 91, "1Y": 365 };
@@ -236,7 +236,7 @@ export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
 
   async function fetchItems(key) {
     if (!timelines.has(key)) {
-      const pending = getJson(`/api/timeline?metric=${key}`).then(data => data.items.map(item => ({ ...item, day: dayOf(item.date) })));
+      const pending = getJson(`/api/timeline?metric=${key}`).then(data => withoutStrays(data.items).map(item => ({ ...item, day: dayOf(item.date) })));
       timelines.set(key, pending);
       pending.catch(() => { if (timelines.get(key) === pending) timelines.delete(key); });
     }

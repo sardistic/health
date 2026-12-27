@@ -1,6 +1,6 @@
-import { initLandscape } from "/landscape.js?v=3";
-import { initTimeline } from "/timeline.js?v=5";
-import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=3";
+import { initLandscape } from "/landscape.js?v=4";
+import { initTimeline } from "/timeline.js?v=6";
+import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=4";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];

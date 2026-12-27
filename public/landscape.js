@@ -1,4 +1,4 @@
-import { usualRange, valueOn, readiness, shiftDate } from "/analysis.js?v=2";
+import { usualRange, valueOn, readiness, shiftDate } from "/analysis.js?v=3";
 import { flames, pineSprite, sprite } from "/art.js?v=1";
 
 /* Sard's day as one pixel landscape. The horizon runs midnight to midnight, the
