@@ -344,8 +344,12 @@ export function initLandscape({ onView = () => {} }) {
       }
       const sunk = Math.max(0, -depth), back = Math.max(0, depth);
       if (sunk >= 1) continue;
+      /* Leaning turns the way ahead: far ranges drift with it, and a ridge being crossed slides off the other side.
+         The front ridge never moves at rest, because its place is its hour. */
+      const crossing = 1 - scene.presence, shift = Math.round(steer * W * (sunk ? -.45 * sunk : .06 * (1 - Math.pow(.88, back)) + .2 * Math.min(1, back) * crossing));
+      if (shift) { const straight = line; line = straight.map((_, x) => straight[clamp(x - shift, 0, W - 1)]); }
       out.push({
-        line, near, date, scene: k === 0,
+        line, near, date, shift, scene: k === 0,
         lift: horizon * (.4 * (1 - Math.pow(.885, back)) - .95 * sunk), size: back < 1 ? lerp(1, .86, back) + sunk * .2 : .86 * Math.pow(.955, back - 1),
         far: Math.pow(Math.max(0, back - 1) / RANGES, .55), solid: back < 1 ? lerp(1, .94, back) : .94 * (1 - smooth((back - 8) / (RANGES - 7)) * .9)
       });
@@ -444,13 +448,13 @@ export function initLandscape({ onView = () => {} }) {
     for (let x = 0; x < W; x += 1) {
       let sum = 0, count = 0, climb = 0;
       for (let k = -reach; k <= reach; k += 2) { const crest = range.crests[x + k]; if (crest === crest && crest !== undefined) { sum += foot - crest; count += 1; } }
-      const hour = (x + .5) / W * 24;
+      const hour = (x - range.shift + .5) / W * 24;
       for (const move of moves) climb = Math.max(climb, 1 - smooth(Math.max(move.from - hour, hour - move.to, 0) / 1.1));
       line[x] = count ? sum / count * lerp(cover, Math.max(cover, 1.05), climb) : 0;
     }
     const step = Math.max(2, Math.round(3 * scale)), highest = Math.max(...line);
-    for (let row = Math.ceil(highest / step); row >= 0; row -= 1) for (let slot = 0; slot * step < W; slot += 1) {
-      const x = Math.round(slot * step + hash(slot, row + 40) * step), up = row * step + Math.round(hash(row, slot + 7) * step), share = line[x] ? up / line[x] : 2;
+    for (let row = Math.ceil(highest / step); row >= 0; row -= 1) for (let slot = Math.floor(-Math.max(0, range.shift) / step); slot * step + range.shift < W; slot += 1) {
+      const x = Math.round(slot * step + hash(slot, row + 40) * step) + range.shift, up = row * step + Math.round(hash(row, slot + 7) * step), share = line[x] ? up / line[x] : 2;
       if (share >= 1 || hash(slot + 3, row + 90) > Math.pow(1 - share, .55) * 1.05) continue;
       const tall = Math.max(3, Math.round((9 - 5 * share) * scale * (.8 + hash(row, slot) * .4))), base = Math.round(foot - up);
       /* Never past the crest: these grow on the mountain, not on top of it. */
@@ -551,7 +555,7 @@ export function initLandscape({ onView = () => {} }) {
     const clouds = scene.ready ? clamp(Math.round((100 - scene.ready.score) / 10), 0, 9) : 0; scene.cloud = null; view.globalAlpha = presence;
     for (let n = 0; n < clouds; n += 1) {
       const width = Math.round((22 + hash(n, 21) * 26) * clamp(W / 420, .55, 1.2) * lerp(1, .6, tilt)), travel = W + width * 2;
-      const x = Math.round((hash(n, 22) * travel + seconds * (.5 + hash(n, 23) * .5)) % travel - width), y = Math.round(horizon * (.1 + hash(n, 24) * .4));
+      const x = Math.round((hash(n, 22) * travel + seconds * (.5 + hash(n, 23) * .5)) % travel - width + steer * W * .05), y = Math.round(horizon * (.1 + hash(n, 24) * .4));
       if ((!scene.cloud || Math.abs(scene.cloud.x + scene.cloud.width / 2 - sunX) < W * .2) && x > W * .05 && x < W * .85) scene.cloud = { x, y, width };
       for (let line = 0; line < 4; line += 1) {
         const w = Math.round(width * [.34, .68, 1, .82][line]), left = x + Math.round((width - w) * (.35 + hash(n, line + 30) * .3)), thick = line < 1 ? 2 : 3;
@@ -625,7 +629,7 @@ export function initLandscape({ onView = () => {} }) {
     const fade = clamp(1 - cam.travelled / (H * .22), 0, 1);
     const steady = scene.presence ?? 1;
     labelHost.style.opacity = fade * steady; labelHost.inert = fade * steady < .3 || dayTitle.classList.contains("shown");
-    dayTitle.style.opacity = fade; dayCue.style.opacity = fade; dayCue.inert = fade < .3;
+    dayTitle.style.opacity = fade; for (const cue of [dayCue, tiltCue]) { cue.style.opacity = fade; cue.inert = fade < .3; }
     if (cam.travelled > H * .25) return;
     const tags = [], heart = scene.heart, tops = scene.tops, narrow = W * unit < 700;
     const add = (href, text, x, y) => tags.push({ href, text, x: x * unit, y: y * unit });
@@ -662,8 +666,8 @@ export function initLandscape({ onView = () => {} }) {
     }
     /* Later tags give way: nudge up, then down, then drop. */
     measureDial();
-    const cue = dayCue.hidden ? null : { x: dayCue.offsetLeft, y: dayCue.offsetTop, w: dayCue.offsetWidth, h: dayCue.offsetHeight };
-    const taken = [dialBox, cue].filter(Boolean), edge = stage.clientWidth;
+    const cues = [dayCue, tiltCue].filter(cue => !cue.hidden).map(cue => ({ x: cue.offsetLeft, y: cue.offsetTop, w: cue.offsetWidth, h: cue.offsetHeight }));
+    const taken = [dialBox, ...cues].filter(Boolean), edge = stage.clientWidth;
     [...labelHost.children].forEach((link, index) => {
       link.hidden = false;
       const tag = tags[index], w = link.offsetWidth, h = link.offsetHeight, x = clamp(tag.x - w / 2, 8, edge - w - 8);
@@ -719,6 +723,7 @@ export function initLandscape({ onView = () => {} }) {
     frame = 0;
     if (!onScreen || document.hidden) return;
     if (pos !== null) glide(time);
+    leanOn(time);
     const waiting = time - lastPaint < 1000 / (small.matches ? 8 : 12);
     if (!waiting || dirty || wake) { draw(time); if (!waiting) lastPaint = time; wake = false; }
     if (enabled && !reduced.matches || pos !== null || dirty) schedule();
@@ -849,6 +854,41 @@ export function initLandscape({ onView = () => {} }) {
     refresh();
     clearTimeout(titled); titled = setTimeout(() => { if (pos === null) dayTitle.classList.remove("shown"); }, 700);
   }
+
+  /* ---- Tilting a phone steers ---- */
+
+  let steer = 0, lean = null, level = 0, leaned = 0, painted = 0;
+  const tiltCue = document.querySelector("#tiltCue");
+  /* How far the screen's right edge hangs down, from gravity, so it holds for a phone kept upright or on its side. */
+  function onTilt({ beta, gamma }) {
+    if (beta === null || gamma === null) return;
+    const b = beta * Math.PI / 180, g = gamma * Math.PI / 180, across = Math.cos(b) * Math.sin(g), along = Math.sin(b);
+    const angle = screen.orientation?.angle ?? ((window.orientation || 0) + 360) % 360, next = { 0: across, 90: along, 180: -across, 270: -along }[angle] ?? across;
+    if (lean === null) level = next;
+    lean = next;
+  }
+  function leanOn(time) {
+    const passed = clamp((time - leaned) / 1000, 0, .1); leaned = time;
+    if (lean === null) return;
+    /* Level becomes however the phone is being held, a few seconds after it settles. */
+    level += (lean - level) * (1 - Math.exp(-passed / 6));
+    const off = lean - level, still = reduced.matches || !enabled || scrollY > stage.clientHeight * .3;
+    const wanted = still ? 0 : Math.sign(off) * clamp((Math.abs(off) - .03) / .3, 0, 1);
+    steer += (wanted - steer) * (1 - Math.exp(-passed * 4));
+    /* Repaint only once the furthest range would move by a whole pixel. */
+    const step = Math.round(steer * W * .06);
+    if (step !== painted) { painted = step; dirty = true; }
+  }
+  const watchTilt = () => { tiltCue.hidden = true; addEventListener("deviceorientation", onTilt, { passive: true }); };
+  function offerTilt() {
+    if (!coarse.matches || reduced.matches || !("DeviceOrientationEvent" in window)) return;
+    const ask = DeviceOrientationEvent.requestPermission;
+    if (typeof ask !== "function") { watchTilt(); return; }
+    /* iPhones share motion only after a tap; one that already agreed answers without asking again. */
+    const settle = answer => { if (answer === "granted") watchTilt(); else tiltCue.hidden = true; };
+    tiltCue.addEventListener("click", () => ask.call(DeviceOrientationEvent).then(settle, () => { tiltCue.hidden = true; }));
+    ask.call(DeviceOrientationEvent).then(settle, () => { tiltCue.hidden = false; });
+  }
   let titled = 0, wheeled = -1e9, began = false, touch = null;
   /* Only a push that starts at the top counts, so scrolling back up the page never overshoots into yesterday. */
   addEventListener("wheel", event => { if (event.timeStamp - wheeled > 200) began = atTop(); wheeled = event.timeStamp; }, { passive: true, capture: true });
@@ -900,7 +940,7 @@ export function initLandscape({ onView = () => {} }) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); refresh(); } });
   setInterval(() => { if (!document.hidden) refresh(); }, 30000);
   setInterval(() => { if (!document.hidden) load(); }, 120000);
-  resize(); refresh(); arm();
+  resize(); refresh(); arm(); offerTilt();
 
   return {
     load,

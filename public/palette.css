@@ -125,7 +125,7 @@ main svg text, .history-chart text { font-family: var(--pixel) !important; font-
 .dial-date { padding: 0 6px; }
 #dialNow { padding: 0 14px; }
 .day-cue { height: 40px; padding: 0 10px; border: 0; background: none; color: var(--t-time); }
-.day-cue::before { content: ""; display: inline-block; width: calc(5 * var(--px)); height: calc(3 * var(--px)); margin-right: 10px; background: currentColor; clip-path: polygon(40% 0, 60% 0, 60% 33.4%, 80% 33.4%, 80% 66.7%, 100% 66.7%, 100% 100%, 0 100%, 0 66.7%, 20% 66.7%, 20% 33.4%, 40% 33.4%); }
+.day-cue:not(.tilt-cue)::before { content: ""; display: inline-block; width: calc(5 * var(--px)); height: calc(3 * var(--px)); margin-right: 10px; background: currentColor; clip-path: polygon(40% 0, 60% 0, 60% 33.4%, 80% 33.4%, 80% 66.7%, 100% 66.7%, 100% 100%, 0 100%, 0 66.7%, 20% 66.7%, 20% 33.4%, 40% 33.4%); }
 @media (pointer: coarse) { .day-cue::before { transform: scaleY(-1); } }
 .day-cue:hover, .day-cue:focus-visible { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .day-cue:focus-visible { outline: 2px solid var(--t-time); }
@@ -165,3 +165,4 @@ main svg .cross { stroke: rgb(255 240 186 / .6); stroke-width: var(--px); shape-
 }
 /* This chart shrinks to fit a phone, so its lettering starts larger. */
 @media (max-width: 620px) { .history-chart text { font-size: 38px !important; } }
+.tilt-cue { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }

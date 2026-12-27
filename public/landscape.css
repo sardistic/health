@@ -33,6 +33,7 @@ body { background: #0b110e; }
 .day-title.shown ~ .scene-tags { visibility: hidden; }
 .day-cue { position: absolute; z-index: 1; top: 16px; left: 50%; transform: translateX(-50%); cursor: pointer; }
 .day-cue[hidden] { display: none; }
+.day-cue.tilt-cue { top: 72px; }
 .scene-tags a { position: absolute; top: 0; left: 0; padding: 3px 8px; background: rgb(9 15 13 / .82); color: #f1f5ef; font: 500 14px/1.35 Archivo, sans-serif; text-decoration: none; white-space: nowrap; }
 .scene-tags a[hidden] { display: none; }
 .scene-tags a:hover, .scene-tags a:focus-visible { background: #f1f5ef; color: #0b110e; outline: none; }
