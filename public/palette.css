@@ -163,3 +163,5 @@ main svg .cross { stroke: rgb(255 240 186 / .6); stroke-width: var(--px); shape-
   .timeline-readout strong { font-size: 56px !important; }
   .timeline-day-head h3 { font-size: 28px !important; }
 }
+/* This chart shrinks to fit a phone, so its lettering starts larger. */
+@media (max-width: 620px) { .history-chart text { font-size: 38px !important; } }
