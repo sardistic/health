@@ -131,3 +131,11 @@
 - `public/chart.js` holds the birth places as degrees (`BIRTH`) and all the readings; `public/stars.js` draws them. Rising, midheaven and houses rest on an estimated birth time at 40° north. To correct it, recompute `rising`, `midheaven` and `moon`; the paragraphs in `index.html` and the three lines in `stars.js` that name the signs are written by hand and need checking too.
 - Meanings are labelled as tradition. The one claim that can be tested, that the full moon shows in sleep and heart readings, is tested on the last 90 days and says when there is no clear difference (two standard errors).
 - The sundial's pale part runs exactly from sunrise to sunset, a dusky band covers civil twilight, and the rest is night. Hours still to come are no longer dimmed, because that hid the length of the day.
+
+## 2026-12-27 — Astrology forecasts, in tabs
+
+- Six tabs: Now (transits, seven days, 45 days, moon check), Year ahead (twelve months, year lord), Long view (fourteen years of slow transits and progressions), Areas of life, Birth chart, Guide. Each is worked out only when opened, and starts from the moment on the sundial.
+- All hand-written text is in `public/readings.js`; the calculations are in `public/chart.js`. A test checks that every sign and house named in the planet and area readings matches the chart, so a corrected birth time will show which texts to rewrite. `PROGRESSED` in `chart.js` would need recomputing too.
+- Never list the Sun returning to its birth place, an age, or a birthday date. "The next birthday" is as close as the text goes.
+- Eclipses use the real size of Earth's shadow and match the published dates for 2027 to 2030.
+- The guide says plainly that controlled tests have not found astrology to work better than chance. No health advice, and body folklore is labelled as folklore.

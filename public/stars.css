@@ -11,7 +11,7 @@
 .birth-balance dt, .birth-balance dd { margin: 0; font: 400 23.33px/1 var(--pixel); }
 .blocks { display: flex; gap: var(--px); }
 .blocks i { width: calc(3 * var(--px)); height: calc(3 * var(--px)); }
-.stars-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; margin-top: 64px; }
+.stars-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; }
 .stars-panel h3 { margin: 0 0 12px; color: #ffe9b0; font: 400 37.33px/1.1 var(--pixel); }
 #moonBlock { margin-top: 64px; }
 .star-list { margin: 0; padding: 0; list-style: none; }
@@ -29,10 +29,24 @@
 .moon-table :is(th, td) { padding: 8px 14px 8px 0; font: 400 23.33px/1.15 var(--pixel); }
 .moon-table thead th, .moon-table td:last-child { color: var(--muted); font: 400 15px/1.35 Archivo, sans-serif; }
 .stars-note { max-width: 62ch; margin: 18px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-@media (max-width: 1000px) { .stars-body, .stars-pair { grid-template-columns: minmax(0, 1fr); } }
+.stars-tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; margin: 56px 0 32px; }
+.stars-panel h3.later { margin-top: 48px; }
+.stars-panel h4 { margin: 0 0 6px; color: #ffe9b0; font: 400 28px/1.1 var(--pixel); }
+.stars-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 56px; margin-top: 28px; }
+.stars-cards section > p { max-width: 62ch; margin: 0 0 12px; font-size: 16px; line-height: 1.55; }
+.stars-cards .stars-basis { margin-bottom: 8px; color: var(--muted); font-size: 15px; }
+.stars-cards .stars-basis.next { margin: 18px 0 0; }
+.star-list.star-years { max-width: 900px; }
+.star-list.star-years li { grid-template-columns: 210px minmax(0, 1fr); }
+.star-guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 56px; margin: 0; }
+.star-guide dt { color: #ffe9b0; font: 400 23.33px/1.2 var(--pixel); }
+.star-guide dd { margin: 2px 0 0; font-size: 15px; line-height: 1.5; }
+@media (max-width: 1000px) { .stars-body, .stars-pair, .stars-cards, .star-guide { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 620px) {
   .birth-signs { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .sky-places { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .moon-table :is(th, td) { padding-right: 8px; font-size: 21px; }
-  .stars-pair, #moonBlock { margin-top: 48px; }
+  .star-list.star-years li { grid-template-columns: minmax(0, 1fr); }
+  .stars-tabs { margin-top: 40px; }
+  #moonBlock { margin-top: 48px; }
 }

@@ -1,6 +1,7 @@
 import { PIXEL } from "/art.js?v=2";
 import { moonFace, phaseName } from "/sky.js?v=2";
-import { ahead, balance, BIRTH, BODIES, ELEMENTS, HOUSES, houseOf, links, moonEffect, ordinal, PLACEMENTS, POINTS, signOf, SIGNS, skyAtMoment, transits } from "/chart.js?v=1";
+import { ahead, balance, BIRTH, BODIES, chapters, ELEMENTS, events, HOUSES, houseOf, links, moonEffect, nextFor, ordinal, POINTS, progressed, signOf, SIGNS, skyAtMoment, STRONG, transits, week, year, yearLord } from "/chart.js?v=2";
+import { AREAS, EXPECT, GUIDE, PLANET_READINGS, SEASONS } from "/readings.js?v=1";
 
 /* The astrology section: Sard's birth chart, and the sky at the moment on the sundial laid over it. */
 const TONES = { fire: [214, 104, 74], earth: [104, 146, 84], air: [214, 178, 92], water: [78, 134, 190] };
@@ -22,11 +23,60 @@ export function initStars() {
   const row = (keys, title, text, aside) => { const item = document.createElement("li"), marks = document.createElement("span"); marks.className = "marks"; marks.append(...keys.map(dot)); const body = document.createElement("div"), head = cell("strong", title); if (aside) head.append(" ", cell("small", aside)); body.append(head, cell("p", text)); item.append(marks, body); return item; };
   const first = [["sun", "Sun", "The core: warm, proud and generous."], ["moon", "Moon", "The inner life: dreamy, gentle and quick to sense a mood."], ["rising", "Rising", "The first impression: intense, private and determined."]];
   $("birthSigns").replaceChildren(...first.map(([key, name, text]) => { const item = document.createElement("div"); item.append(cell("dt", name), cell("dd", SIGNS[signOf(BIRTH[key])]), cell("p", text)); return item; }));
-  $("birthPlaces").replaceChildren(...Object.entries(PLACEMENTS).map(([key, [text, strong]]) => row([key], `${BODIES[key].name} in ${SIGNS[signOf(BIRTH[key])]}`, `${text} ${ordinal(houseOf(BIRTH[key]) + 1)} house: ${HOUSES[houseOf(BIRTH[key])]}.`, `${Math.floor(BIRTH[key] % 30)}°${strong ? ", strong here" : ""}`)));
-  $("birthLinks").replaceChildren(...links().slice(0, 10).map(({ a, b, name, text, off }) => row([a, b], `${POINTS[a].name} ${name} ${POINTS[b].name}`, text, off < 1 ? "nearly exact" : `${Math.round(off)}° off exact`)));
+  $("birthPlaces").replaceChildren(...Object.entries(PLANET_READINGS).map(([key, text]) => row([key], `${BODIES[key].name} in ${SIGNS[signOf(BIRTH[key])]}`, text, `${Math.floor(BIRTH[key] % 30)}°, ${inHouse(BIRTH[key])}${STRONG.has(key) ? ", strong here" : ""}`)));
+  $("birthLinks").replaceChildren(...links().map(({ a, b, name, text, off }) => row([a, b], `${POINTS[a].name} ${name} ${POINTS[b].name}`, text, off < 1 ? "nearly exact" : `${Math.round(off)}° off exact`)));
   const parts = balance();
   $("birthBalance").replaceChildren(...ELEMENTS.map((name, index) => { const item = document.createElement("div"), bar = document.createElement("span"); bar.className = "blocks"; for (let n = 0; n < 10; n += 1) { const block = document.createElement("i"); block.style.background = n < parts[index] ? `rgb(${TONES[name].join(" ")})` : "rgb(246 236 208 / .1)"; bar.append(block); } item.append(cell("dt", name[0].toUpperCase() + name.slice(1)), bar, cell("dd", parts[index])); return item; }));
-  let shown = "", sky = [], series = null;
+  $("starGuide").replaceChildren(...GUIDE.flatMap(([term, text]) => { const item = document.createElement("div"); item.append(cell("dt", term), cell("dd", text)); return [item]; }));
+  let shown = "", sky = [], series = null, moment = null, open = "now";
+
+  /* ---- Tabs: each forecast is worked out only when it is looked at ---- */
+
+  const drawn = new Set(), DAY = 86400000, tabs = [...document.querySelectorAll("[data-stars-tab]")];
+  const shortDate = at => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const monthOf = at => new Date(at).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+  const dated = (when, title, text, aside) => { const item = document.createElement("li"), body = document.createElement("div"), head = cell("strong", title); if (aside) head.append(" ", cell("small", aside)); body.append(head, cell("p", text)); item.append(cell("time", when), body); return item; };
+  const event = item => dated(shortDate(item.at), item.title, item.text);
+  let coming = null;
+  const DRAW = {
+    now({ at, day }) {
+      const found = transits(at), slow = found.filter(link => !["sun", "moon", "mercury", "venus"].includes(link.key)), top = slow[0];
+      $("skyLead").textContent = top ? `The strongest influence is ${BODIES[top.key].name} ${top.name} birth ${POINTS[top.point].name}, ${top.off < .15 ? "exact" : top.building ? "still building" : "past its peak"}. ${EXPECT[top.key][top.kind]}` : "No slow planet is close to the birth chart, which reads as a quiet stretch.";
+      $("skyNow").replaceChildren(...found.slice(0, 9).map(({ key, point, name, text, off, building }) => row([key, point], `${BODIES[key].name} ${name} birth ${POINTS[point].name}`, text, off < .15 ? "exact" : building ? "building" : "fading")));
+      $("aheadTitle").textContent = day ? "The 45 days after" : "The next 45 days";
+      $("skyAhead").replaceChildren(...ahead(at).map(event));
+      $("skyWeek").replaceChildren(...week(at).map(item => dated(new Date(item.at).toLocaleDateString(undefined, { weekday: "short", day: "numeric" }), `Moon in ${SIGNS[signOf(item.degrees)]}`, `Moods turn to ${HOUSES[item.house]}. ${item.text}`)));
+    },
+    year({ at, day }) {
+      const { now, next } = yearLord(at), say = ({ house, sign, ruler }) => `the ${ordinal(house + 1)} house, ${HOUSES[house]}, in ${SIGNS[sign]}, with ${BODIES[ruler].name} in charge`;
+      $("yearLord").textContent = `By the old method of profection, this is a year for ${say(now)}. ${BODIES[now.ruler].name} sits in Sard's ${inHouse(BIRTH[now.ruler])} at birth, which ties the year to ${HOUSES[houseOf(BIRTH[now.ruler])]} too. The next birthday passes it to ${say(next)}.`;
+      $("yearTitle").textContent = day ? "The year after" : "The year ahead";
+      $("yearMonths").replaceChildren(...year(at).map(month => {
+        const box = document.createElement("section"), list = document.createElement("ul"); list.className = "star-list star-dates"; list.append(...month.events.map(event));
+        const focus = month.turn && month.first !== month.second ? `Attention sits with ${HOUSES[month.first]} until ${shortDate(month.turn)}, then turns to ${HOUSES[month.second]}.` : `Attention sits with ${HOUSES[month.first]}.`;
+        box.append(cell("h4", monthOf(month.at)), cell("p", focus), list); return box;
+      }));
+    },
+    long({ at }) {
+      const moon = progressed("moon", at), named = date => new Date(date).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+      $("longLead").textContent = `The progressed Moon is in ${SIGNS[signOf(moon)]}, which colors these years with ${SEASONS[signOf(moon)]}. The progressed Sun is in ${SIGNS[signOf(progressed("sun", at))]}, a slow turn of some thirty years.`;
+      $("longList").replaceChildren(...chapters(at).map(item => dated(item.to - item.from > 45 * DAY ? `${named(item.from)} to ${named(item.to)}` : named(item.from), item.title, item.text, item.passes > 1 ? `${item.passes} passes` : "")));
+    },
+    life({ at }) {
+      coming = events(at, 400);
+      $("lifeAreas").replaceChildren(...AREAS.map(area => {
+        const box = document.createElement("section"), next = nextFor(coming, area.points); box.append(cell("h4", area.title), cell("p", area.basis, "stars-basis"), ...area.text.map(text => cell("p", text)));
+        if (next.length) { const list = document.createElement("ul"); list.className = "star-list star-dates"; list.append(...next.map(event)); box.append(cell("p", "Next for this part of the chart", "stars-basis next"), list); }
+        return box;
+      }));
+    }
+  };
+  function draw() { if (moment && DRAW[open] && !drawn.has(open)) { drawn.add(open); DRAW[open](moment); } }
+  const choose = name => { open = name; for (const tab of tabs) { const on = tab.dataset.starsTab === name; tab.classList.toggle("active", on); tab.setAttribute("aria-selected", on); tab.tabIndex = on ? 0 : -1; $(tab.getAttribute("aria-controls")).hidden = !on; } draw(); };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => choose(tab.dataset.starsTab));
+    tab.addEventListener("keydown", press => { const step = { ArrowRight: 1, ArrowLeft: -1 }[press.key]; if (!step) return; press.preventDefault(); const next = tabs[(index + step + tabs.length) % tabs.length]; choose(next.dataset.starsTab); next.focus(); });
+  });
 
   function paint() {
     const room = canvas.parentElement.clientWidth;
@@ -82,13 +132,10 @@ export function initStars() {
       if (key === shown) return;
       shown = key; sky = skyAtMoment(at);
       $("skyDate").textContent = day ? `The sky on ${day}` : "The sky now";
-      $("aheadTitle").textContent = day ? "What came next" : "Coming up";
       const moon = sky.find(body => body.key === "moon"), face = moonFace(at, -75), back = sky.filter(body => body.back).map(body => BODIES[body.key].name);
       $("skyMoon").textContent = `${phaseName(face)}, ${Math.round(face.lit * 100)}% lit, in ${SIGNS[signOf(moon.degrees)]}. That is the ${inHouse(moon.degrees)} in Sard's chart, which astrology ties to ${HOUSES[houseOf(moon.degrees)]}.${back.length ? ` Retrograde: ${back.join(", ")}.` : ""}`;
       $("skyPlaces").replaceChildren(...sky.map(({ key, degrees, back }) => { const item = document.createElement("li"); item.append(dot(key), cell("span", `${BODIES[key].name} ${place(degrees)}${back ? " R" : ""}`)); return item; }));
-      const found = transits(at).slice(0, 7);
-      $("skyNow").replaceChildren(...found.map(({ key, point, name, text, off, building }) => row([key, point], `${BODIES[key].name} ${name} birth ${POINTS[point].name}`, text, off < .15 ? "exact" : building ? "building" : "fading")));
-      $("skyAhead").replaceChildren(...ahead(at).map(event => { const item = document.createElement("li"), body = document.createElement("div"), time = cell("time", new Date(event.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })); time.dateTime = new Date(event.at).toISOString().slice(0, 10); body.append(cell("strong", event.title), cell("p", event.text)); item.append(time, body); return item; }));
+      moment = { at, day }; drawn.clear(); draw();
       canvas.setAttribute("aria-label", `Zodiac wheel with ${SIGNS[signOf(BIRTH.rising)]} rising at the left. Birth planets in the outer ring, the sky in the inner ring; both are listed beside it.`);
       paint();
     }

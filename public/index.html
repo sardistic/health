@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/insights.css?v=6">
   <link rel="stylesheet" href="/timeline.css?v=5">
   <link rel="stylesheet" href="/panels.css?v=2">
-  <link rel="stylesheet" href="/stars.css?v=2">
+  <link rel="stylesheet" href="/stars.css?v=3">
   <link rel="stylesheet" href="/landscape.css?v=6">
   <link rel="stylesheet" href="/details.css?v=2">
   <link rel="stylesheet" href="/palette.css?v=6">
@@ -176,26 +176,59 @@
         </div>
       </div>
 
-      <div class="stars-pair">
-        <div><h3>Planets at birth</h3><ul class="star-list" id="birthPlaces"></ul></div>
-        <div><h3>What stands out</h3><ul class="star-list" id="birthLinks"></ul></div>
-      </div>
+      <div class="segmented stars-tabs" role="tablist" aria-label="Astrology readings"><button type="button" role="tab" id="starsTab-now" data-stars-tab="now" aria-controls="stars-now" aria-selected="true" class="active">Now</button><button type="button" role="tab" id="starsTab-year" data-stars-tab="year" aria-controls="stars-year" aria-selected="false" tabindex="-1">Year ahead</button><button type="button" role="tab" id="starsTab-long" data-stars-tab="long" aria-controls="stars-long" aria-selected="false" tabindex="-1">Long view</button><button type="button" role="tab" id="starsTab-life" data-stars-tab="life" aria-controls="stars-life" aria-selected="false" tabindex="-1">Areas of life</button><button type="button" role="tab" id="starsTab-birth" data-stars-tab="birth" aria-controls="stars-birth" aria-selected="false" tabindex="-1">Birth chart</button><button type="button" role="tab" id="starsTab-guide" data-stars-tab="guide" aria-controls="stars-guide" aria-selected="false" tabindex="-1">Guide</button></div>
 
-      <div class="stars-pair">
-        <div>
-          <h3 id="skyDate">The sky now</h3>
-          <p class="stars-lead" id="skyMoon"></p>
-          <ul class="sky-places" id="skyPlaces"></ul>
-          <ul class="star-list" id="skyNow"></ul>
+      <div id="stars-now" role="tabpanel" aria-labelledby="starsTab-now">
+        <div class="stars-pair">
+          <div>
+            <h3 id="skyDate">The sky now</h3>
+            <p class="stars-lead" id="skyMoon"></p>
+            <p class="stars-lead" id="skyLead"></p>
+            <ul class="star-list" id="skyNow"></ul>
+          </div>
+          <div>
+            <h3>Seven days</h3><ul class="star-list star-dates" id="skyWeek"></ul>
+            <h3 class="later" id="aheadTitle">The next 45 days</h3><ul class="star-list star-dates" id="skyAhead"></ul>
+          </div>
         </div>
-        <div><h3 id="aheadTitle">Coming up</h3><ul class="star-list star-dates" id="skyAhead"></ul></div>
-      </div>
-
+        <h3 class="later">Where the planets are</h3>
+        <ul class="sky-places" id="skyPlaces"></ul>
       <div id="moonBlock" hidden>
         <h3>Does the full moon show in the readings?</h3>
         <p class="stars-lead">Old astrology gave each sign a part of the body, and the heart belongs to Leo, Sard's sun sign. The moon was said to pull on sleep and mood. This one can be checked: days when the moon was over 90% lit, against all the others in the last 90 days.</p>
         <table class="moon-table"><thead><tr><td></td><th scope="col">Near full moon</th><th scope="col">Other days</th><th scope="col">Verdict</th></tr></thead><tbody id="moonReadings"></tbody></table>
         <p class="stars-lead" id="moonVerdict"></p>
+      </div>
+      </div>
+
+      <div id="stars-year" role="tabpanel" aria-labelledby="starsTab-year" hidden>
+        <h3 id="yearTitle">The year ahead</h3>
+        <p class="stars-lead" id="yearLord"></p>
+        <div class="stars-cards" id="yearMonths"></div>
+      </div>
+
+      <div id="stars-long" role="tabpanel" aria-labelledby="starsTab-long" hidden>
+        <h3>The long view</h3>
+        <p class="stars-lead" id="longLead"></p>
+        <p class="stars-lead">These are the slow planets reaching the main points of the chart over the next fourteen years. They are the passages astrologers give the most weight.</p>
+        <ul class="star-list star-dates star-years" id="longList"></ul>
+      </div>
+
+      <div id="stars-life" role="tabpanel" aria-labelledby="starsTab-life" hidden>
+        <h3>Areas of life</h3>
+        <div class="stars-cards two" id="lifeAreas"></div>
+      </div>
+
+      <div id="stars-birth" role="tabpanel" aria-labelledby="starsTab-birth" hidden>
+        <div class="stars-pair">
+          <div><h3>Planets at birth</h3><ul class="star-list" id="birthPlaces"></ul></div>
+          <div><h3>How they fit together</h3><ul class="star-list" id="birthLinks"></ul></div>
+        </div>
+      </div>
+
+      <div id="stars-guide" role="tabpanel" aria-labelledby="starsTab-guide" hidden>
+        <h3>How to read this</h3>
+        <dl class="star-guide" id="starGuide"></dl>
       </div>
       <p class="stars-note">The rising sign, midheaven and houses rest on an estimated birth time, so they may change.</p>
     </section>
@@ -246,6 +279,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="/app.js?v=27"></script>
+  <script type="module" src="/app.js?v=28"></script>
 </body>
 </html>

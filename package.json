@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "check": "node --check server.js && node --check lib/health.js && node --check lib/session-store.js && node --check lib/timeline.js && node --check public/app.js && node --check public/timeline.js && node --check public/analysis.js && node --check public/panels.js && node --check public/landscape.js && node --check public/art.js && node --check public/sky.js && node --check public/chart.js && node --check public/stars.js",
+    "check": "node --check server.js && node --check lib/health.js && node --check lib/session-store.js && node --check lib/timeline.js && node --check public/app.js && node --check public/timeline.js && node --check public/analysis.js && node --check public/panels.js && node --check public/landscape.js && node --check public/art.js && node --check public/sky.js && node --check public/chart.js && node --check public/readings.js && node --check public/stars.js",
     "test": "node --test"
   },
   "engines": {
