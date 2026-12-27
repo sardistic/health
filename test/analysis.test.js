@@ -78,3 +78,10 @@ test("connections drop near-certain, duplicate, and chance-level pairs", () => {
 test("a metric's colour follows its part of the landscape", () => {
   assert.deepEqual(["steps", "sleepDuration", "restingHeart", "weight", "somethingNew"].map(metricKind), ["activity", "sleep", "heart", "body", "activity"]);
 });
+
+test("a finished day is described in the past tense", () => {
+  const series = { steps: [...past(wobble(5000)), { date: today, value: 100 }], sleepDuration: past(wobble(7)) };
+  const text = dailySummary({ series, today, finished: true, say: (key, value) => `${value} ${key}`, name: key => key }).join(" ");
+  assert.match(text, /No sleep was recorded that night\. That day: 100 steps/);
+  assert.doesNotMatch(text, /today|synced/);
+});

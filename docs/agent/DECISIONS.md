@@ -75,3 +75,12 @@
 - `public/landscape.js` replaces `windscape.js` and `theme-cycle.js`, which are no longer loaded.
 - One typeface, Archivo (OFL), self-hosted because the CSP allows only same-origin fonts.
 - Below the landscape: no boxes, only space and thin rules. Chart colour follows the metric: heart coral, sleep violet, activity gold (`metricKind`), matching the scene. The three pass the colour-vision check on the page background.
+
+## 2026-12-26 — A sundial moves the landscape through time
+
+- The dial sits top right, noon up, morning left, evening right. One turn is one day, so turning back past midnight reaches earlier days; arrows step a day and the date opens a picker. "Now" returns to the present.
+- The scene holds only what had happened by the chosen time. Active energy, overnight readings and readiness exist only per day, so they keep the day's value at every hour.
+- The sections beside the landscape follow the chosen day. Movement, Timeline and everything below keep showing the full record.
+- Days load through `/api/moment` once the dial rests for 260 ms, to stay inside the public lookup limit. The earliest day comes from the steps timeline.
+- Usual ranges and readiness need the 90 days loaded by `/api/insights`, so older days show readings without them.
+- The sun and moon pass below the dial rather than behind it.

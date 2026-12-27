@@ -1,6 +1,7 @@
-import { initLandscape } from "/landscape.js?v=1";
-import { initTimeline } from "/timeline.js?v=3";
-import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=1";
+import { initLandscape } from "/landscape.js?v=2";
+import { valueOn } from "/analysis.js?v=2";
+import { initTimeline } from "/timeline.js?v=4";
+import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=2";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -41,6 +42,7 @@ function setAnimatedBackground(enabled, persist = false) {
 }
 
 let landscape;
+let viewed = { live: true, isPast: false };
 let animatedBackground = true;
 try { animatedBackground = localStorage.getItem(BACKGROUND_STORAGE_KEY) !== "off"; } catch {}
 setAnimatedBackground(animatedBackground);
@@ -205,25 +207,8 @@ function render(data) {
   const { series, devices } = data;
   landscape.setSignedOut(false);
   landscape.setOffset(series.exercise?.[0]?.interval?.startUtcOffset);
-  const steps = series.steps.map(item => item.value);
-  const sleep = series.sleep.map(item => item.minutes);
-
-  $("#dateLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  $("#stepsValue").textContent = format(last(steps));
-  $("#stepsProgress").style.width = `${Math.min(100, (last(steps) || 0) / 100)}%`;
-  renderHeartCard(series.heart);
-
-  const latestSleep = last(sleep);
-  $("#sleepValue").textContent = latestSleep ? (latestSleep / 60).toFixed(1) : "--";
-  const night = series.sleep.at(-1) || {};
-  const stages = [[night.deep,"#805c55"],[night.rem,"#fff1eb"],[night.light,"#cf7868"],[night.awake,"rgba(255,255,255,.45)"]].filter(([value]) => value);
-  $("#sleepBar").innerHTML = stages.map(([value, color]) => `<span style="width:${value / Math.max(latestSleep, 1) * 100}%;background:${color}"></span>`).join("");
-
-  for (const [name, key, unit, digits] of [["hrv","hrv","ms",0],["spo2","spo2","%",1],["resp","respiratory","/min",1]]) {
-    const values = series[key].map(item => item.value);
-    if (!insightsData) sparkline($(`#${name}Chart`), values);
-    $(`#${name}Value`).innerHTML = `${format(last(values), digits)} <small>${unit}</small>`;
-  }
+  if (viewed.isPast) renderHeartCard(series.heart);
+  else renderToday(data);
   const device = preferredDevice(devices);
   $("#deviceName").textContent = device.deviceVersion || "Fitbit Air";
   $("#batteryLevel").textContent = Number.isFinite(device.batteryLevel) ? `${device.batteryLevel}%` : "--%";
@@ -250,18 +235,81 @@ function render(data) {
   renderMovement();
 }
 
+function renderToday({ series }) {
+  const steps = series.steps.map(item => item.value);
+  const sleep = series.sleep.map(item => item.minutes);
+
+  $("#dateLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  $("#stepsValue").textContent = format(last(steps));
+  $("#stepsProgress").style.width = `${Math.min(100, (last(steps) || 0) / 100)}%`;
+  renderHeartCard(series.heart);
+
+  const latestSleep = last(sleep);
+  $("#sleepValue").textContent = latestSleep ? (latestSleep / 60).toFixed(1) : "--";
+  renderStages(series.sleep.at(-1));
+
+  for (const [name, key, unit, digits] of VITALS) {
+    const values = series[key].map(item => item.value);
+    if (!insightsData) sparkline($(`#${name}Chart`), values);
+    $(`#${name}Value`).innerHTML = `${format(last(values), digits)} <small>${unit}</small>`;
+  }
+}
+
+const VITALS = [["hrv","hrv","ms",0],["spo2","spo2","%",1],["resp","respiratory","/min",1]];
+
+function renderStages(night) {
+  const stages = !night ? [] : [[night.deep,"#805c55"],[night.rem,"#fff1eb"],[night.light,"#cf7868"],[night.awake,"rgba(255,255,255,.45)"]].filter(([value]) => value);
+  $("#sleepBar").innerHTML = stages.map(([value, color]) => `<span style="width:${value / Math.max(night.minutes, 1) * 100}%;background:${color}"></span>`).join("");
+}
+
+// The sundial moved: the sections beside the landscape show the day it points at.
+function showView(next) {
+  const before = viewed;
+  viewed = next;
+  if (next.live && before.live) return;
+  if (next.live) {
+    if (dashboard) renderToday(dashboard);
+    panels.showDay(null);
+    return;
+  }
+  if (heartMode !== "bluetooth") {
+    const latest = next.heart.at(-1), minutes = Math.round((latest?.[0] || 0) * 60);
+    $("#heartValue").textContent = latest ? format(latest[1]) : "--";
+    $("#heartFreshness").textContent = latest ? `At ${new Date(Date.UTC(2020, 0, 1, 0, minutes)).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}` : next.state === "loading" ? "Loading" : next.state === "failed" ? "This day couldn't be loaded" : "No reading by this time";
+    $("#heartFreshness").title = "";
+    sparkline($("#heartSpark"), next.heart.map(item => item[1]).slice(-120), true);
+  }
+  if (!before.live && next.date === before.date && next.day === before.day && next.state === before.state) return;
+  if (!next.isPast) {
+    if (dashboard && before.isPast) renderToday(dashboard);
+    panels.showDay(null);
+    return;
+  }
+  const value = key => next.day?.daily[key] ?? valueOn(insightsData?.series[key], next.date);
+  const steps = value("steps"), slept = value("sleepDuration");
+  $("#dateLabel").textContent = new Date(`${next.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  $("#stepsValue").textContent = steps === null ? "--" : format(steps);
+  $("#stepsProgress").style.width = `${Math.min(100, (steps || 0) / 100)}%`;
+  $("#sleepValue").textContent = slept === null ? "--" : slept.toFixed(1);
+  renderStages(dashboard?.series.sleep.find(night => night.date === next.date));
+  for (const [name, key, unit, digits] of VITALS) $(`#${name}Value`).innerHTML = `${value(key) === null ? "--" : format(value(key), digits)} <small>${unit}</small>`;
+  panels.showDay({ date: next.date, daily: next.day?.daily, loading: next.state === "loading" });
+}
+
 function renderHeartCard(items) {
   if (heartMode === "bluetooth") return;
   const sortedItems = [...items].sort((left, right) => Date.parse(left.time) - Date.parse(right.time));
   const heart = sortedItems.map(item => item.value).filter(Number.isFinite);
   const latestItem = sortedItems.at(-1);
   const nextKey = latestItem ? `${latestItem.time}:${latestItem.value}` : null;
-  $("#heartValue").textContent = heart.length ? format(last(heart)) : "--";
-  sparkline($("#heartSpark"), heart.slice(-120), true);
+  if (viewed.live) {
+    $("#heartValue").textContent = heart.length ? format(last(heart)) : "--";
+    sparkline($("#heartSpark"), heart.slice(-120), true);
+  }
   cloudHeartLatestAt = latestItem?.time;
   landscape?.setHeart(items);
   updateCloudHeartStatus();
-  if (renderedCloudHeartKey && nextKey && renderedCloudHeartKey !== nextKey) {
+  if (viewed.live && renderedCloudHeartKey && nextKey && renderedCloudHeartKey !== nextKey) {
     const card = $("#heartValue").closest(".metric-card");
     card.classList.remove("data-arrived");
     requestAnimationFrame(() => card.classList.add("data-arrived"));
@@ -273,14 +321,15 @@ function renderHeartCard(items) {
 function updateCloudHeartStatus() {
   if (heartMode !== "cloud") return;
   if (!cloudHeartLatestAt) {
-    $("#heartFreshness").textContent = "Awaiting synced data";
+    if (viewed.live) $("#heartFreshness").textContent = "Awaiting synced data";
     return;
   }
   const clock = new Date(cloudHeartLatestAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   const age = relativeTime(cloudHeartLatestAt);
+  $("#syncText").textContent = `Google feed · newest BPM ${age}`;
+  if (!viewed.live) return;
   $("#heartFreshness").textContent = `Raw sample · ${clock} · ${age}`;
   $("#heartFreshness").title = cloudHeartCheckedAt ? `Google last checked ${relativeTime(cloudHeartCheckedAt)}` : "";
-  $("#syncText").textContent = `Google feed · newest BPM ${age}`;
 }
 
 function parseHeartRate(event) {
@@ -770,7 +819,7 @@ $("#signalGrid").addEventListener("keydown", event => {
 const timeline = initTimeline({ specs: historySpecs, onDisconnected: showConnectionNeeded });
 const panels = initPanels({ specs: historySpecs, timeline });
 initTips();
-landscape = initLandscape({ say: panels.say });
+landscape = initLandscape({ say: panels.say, onView: showView });
 landscape.setEnabled(animatedBackground);
 new ResizeObserver(() => { if (dashboard) renderMovement(); }).observe($("#movementChart"));
 

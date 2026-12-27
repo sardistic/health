@@ -1,4 +1,4 @@
-import { metricKind } from "/analysis.js?v=1";
+import { metricKind } from "/analysis.js?v=2";
 const DAY = 86400000;
 const PRESETS = { "1M": 30, "3M": 91, "1Y": 365 };
 const MIN_SPAN = 7;

@@ -1,4 +1,4 @@
-import { usualRange, valueOn, readiness, shiftDate } from "/analysis.js?v=1";
+import { usualRange, valueOn, readiness, shiftDate } from "/analysis.js?v=2";
 
 /* Sard's day as one pixel landscape. The horizon runs midnight to midnight, the
    light follows the current time, and every element is driven by one metric.
@@ -71,7 +71,30 @@ const flames = [[[1, 0], [1, 0], [0, 1], [0, 1], [-1, 2], [0, 2], [0, 3], [0, 3]
   shape.forEach(([shift, half], line) => { put(line < 3 ? "#ff7a2e" : "#ff9a3c", 6 + shift - half, line + 2, half * 2 + 1); if (half > 1) put("#ffd76a", 6 + shift - half + 1, line + 2, half * 2 - 1); if (half > 2) put("#fff4c2", 5 + shift, line + 2, 3); });
 }));
 
-export function initLandscape({ say }) {
+/* A 24-hour dial: noon at the top, morning on the left, evening on the right, the way a shadow turns in the north. */
+const DIAL = 47;
+function paintDial(c, { hour, date, limit, nowHour }) {
+  const middle = DIAL >> 1, turn = hour / 24 * Math.PI * 2 + Math.PI, hx = Math.sin(turn), hy = -Math.cos(turn);
+  const image = c.createImageData(DIAL, DIAL);
+  for (let y = 0; y < DIAL; y += 1) for (let x = 0; x < DIAL; x += 1) {
+    const dx = x - middle, dy = y - middle, r = Math.hypot(dx, dy);
+    if (r > 23.3) continue;
+    const at = 12 + Math.atan2(dx, -dy) / Math.PI * 12, nearest = Math.round(at), off = Math.abs(at - nearest) / 12 * Math.PI * r;
+    const day = smooth((sunElevation(at, date) + .16) / .3);
+    let color = mix([104, 114, 146], [224, 211, 176], Math.round(day * 4) / 4).map(part => part + (hash(x, y) - .5) * 9);
+    if (off < .6 && r > (nearest % 6 ? 18.5 : 15.5) && r < 21) color = day > .5 ? [84, 70, 48] : [226, 232, 246];
+    if (at > limit) color = color.map(part => part * .42);
+    if (r > 21.6) color = dx + dy < 0 ? [176, 166, 140] : [92, 84, 68];
+    const along = dx * hx + dy * hy, across = Math.abs(dx * hy - dy * hx);
+    if (along > 0 && along < 18 && across < lerp(2.6, .7, along / 18)) color = [16, 20, 24];
+    if (along <= 0 && along > -5 && across < 1.3) color = [246, 190, 74];
+    image.data.set([...color, 255], (y * DIAL + x) * 4);
+  }
+  c.putImageData(image, 0, 0);
+  if (nowHour !== null) { const a = nowHour / 24 * Math.PI * 2 + Math.PI; c.fillStyle = "#ff9a3c"; c.fillRect(Math.round(middle + Math.sin(a) * 20.5) - 1, Math.round(middle - Math.cos(a) * 20.5) - 1, 3, 3); }
+}
+
+export function initLandscape({ say, onView = () => {} }) {
   const stage = document.querySelector("#landStage"), canvas = document.querySelector("#scene"), strip = document.querySelector("#sceneStrip");
   const labelHost = document.querySelector("#sceneLabels"), land = document.querySelector("#land");
   const view = canvas.getContext("2d", { alpha: false }), stripView = strip.getContext("2d");
@@ -79,7 +102,10 @@ export function initLandscape({ say }) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let W = 0, H = 0, unit = 4, enabled = true, onScreen = true, dirty = true, frame = 0, lastPaint = 0;
   let painting = null, plate = null, tiles = [], stream = null, trail = null, tufts = [], water = [];
-  let insights = null, today = null, yesterday = null, latest = null, offset = null, loading = false, unreachable = false, signedOut = false, scene = null;
+  let insights = null, latest = null, offset = null, signedOut = false, scene = null;
+  /* `seek` is the wall-clock time chosen on the sundial, in milliseconds as if UTC; null follows the present. */
+  let seek = null, first = null, dialBox = null;
+  const days = new Map(), pending = new Map(), failed = new Set();
 
   const art = new Image();
   art.decoding = "async";
@@ -87,50 +113,57 @@ export function initLandscape({ say }) {
 
   /* ---- Time and data ---- */
 
-  const zone = () => offset ?? -new Date().getTimezoneOffset() * 60000;
-  const clock = () => {
-    const local = Date.now() + zone(), date = new Date(local).toISOString().slice(0, 10);
-    return { date, start: Date.parse(`${date}T00:00:00Z`) - zone(), hour: local % DAY / HOUR };
-  };
+  const dateOf = wall => new Date(wall).toISOString().slice(0, 10), midnight = date => Date.parse(`${date}T00:00:00Z`);
+  const browserZone = when => -when.getTimezoneOffset() * 60000;
+  const zone = () => offset ?? browserZone(new Date());
+  /* When the viewer shares Sard's clock, the browser knows which past days were on daylight time. */
+  const startOf = date => midnight(date) - (offset === null || offset === browserZone(new Date()) ? browserZone(new Date(`${date}T12:00:00`)) : offset);
+  const present = () => Date.now() + zone();
+  const clock = () => { const wall = seek ?? present(); return { date: dateOf(wall), hour: wall % DAY / HOUR }; };
   async function moment(date, start) {
     const response = await fetch(`/api/moment?date=${date}&start=${start}&end=${start + DAY}`);
     if (!response.ok) throw new Error("Could not load the day");
     const data = await response.json(), at = time => (Date.parse(time) - start) / HOUR;
     return {
-      date, daily: data.daily,
+      date, daily: data.daily, partial: data.unavailable.length > 0,
       heart: data.series.heart.map(item => [at(item.time), item.value]).sort((a, b) => a[0] - b[0]),
       steps: data.series.steps.map(item => [Math.round(at(item.time)), item.value]).filter(item => item[0] >= 0 && item[0] < 24),
       sleep: data.series.sleep.map(item => [clamp(at(item.start), 0, 24), clamp(at(item.end), 0, 24)]).filter(item => item[1] > item[0]),
       moves: data.series.exercise.map(item => ({ from: at(item.start), to: at(item.end || item.start), title: titleCase(item.title) })).filter(item => item.from < 24 && item.to > 0)
     };
   }
+  function fetchDay(date) {
+    if (!pending.has(date)) pending.set(date, moment(date, startOf(date))
+      .then(day => { days.set(date, day); failed.delete(date); }, () => { failed.add(date); })
+      .finally(() => { pending.delete(date); refresh(); }));
+    return pending.get(date);
+  }
+  const want = date => days.has(date) && !days.get(date).partial ? null : fetchDay(date);
   async function load() {
-    if (loading) return;
-    loading = true;
-    const { date, start } = clock();
-    try {
-      const [current, previous] = await Promise.allSettled([moment(date, start), yesterday?.date === shiftDate(date, -1) ? yesterday : moment(shiftDate(date, -1), start - DAY)]);
-      if (current.status === "fulfilled") { today = current.value; unreachable = false; }
-      else { unreachable = true; if (today?.date !== date) today = null; }
-      yesterday = previous.status === "fulfilled" ? previous.value : null;
-    } finally { loading = false; refresh(); }
+    const date = dateOf(present());
+    await Promise.all([fetchDay(date), want(shiftDate(date, -1))]);
   }
 
   /* Everything the scene draws, as plain numbers. */
   function describe() {
-    const { date, hour } = clock(), day = today?.date === date ? today : null, daily = day?.daily || {}, series = insights?.series || {};
+    const { date, hour } = clock(), day = days.get(date) || null, past = date !== dateOf(present()), daily = day?.daily || {}, series = insights?.series || {};
     const usual = key => usualRange(series[key], date);
     const value = key => Number.isFinite(daily[key]) ? daily[key] : valueOn(series[key], date);
     const place = key => { const range = usual(key), now = value(key); return range && now !== null ? clamp((now - range.low) / (range.high - range.low || 1), -.5, 1.5) : .5; };
-    const heart = day ? [...day.heart] : [];
+    const heart = day ? day.heart.filter(item => item[0] <= hour) : [];
     if (latest) {
-      const at = (latest.time + zone() - Date.parse(`${date}T00:00:00Z`)) / HOUR;
+      const at = (latest.time - startOf(date)) / HOUR;
       if (at >= 0 && at <= hour + .05 && at > (heart.at(-1)?.[0] ?? 0)) heart.push([at, latest.value]);
     }
     const typicalEnergy = usual("activeEnergy")?.median, energy = value("activeEnergy");
+    /* Away from the present, the scene holds only what had happened by the chosen time. */
+    const away = seek !== null, whole = !away || hour > 23.95, steps = day?.steps || [], sleep = (day?.sleep || []).filter(item => item[0] < hour);
+    const shown = whole ? steps : steps.filter(item => item[0] + 1 <= hour + .02), night = (day?.sleep || []).filter(item => item[1] < 24);
     return {
-      date, hour, heart, past: yesterday?.heart || [], sleep: day?.sleep || [], steps: day?.steps || [], moves: day?.moves || [],
-      slept: value("sleepDuration"), stepTotal: value("steps"), resting: value("restingHeart"), hrv: value("hrv"), breathing: value("respiratory"), energy,
+      date, hour, heart, day, away, isPast: past, state: day ? "ready" : pending.has(date) || !failed.has(date) ? "loading" : "failed",
+      past: days.get(shiftDate(date, -1))?.heart || [], sleep: sleep.map(item => [item[0], Math.min(item[1], hour)]), daySteps: steps, steps: shown, moves: (day?.moves || []).filter(item => item.from <= hour),
+      asleep: away && sleep.some(item => item[1] > hour), slept: away && night.some(item => item[1] > hour) ? null : value("sleepDuration"),
+      stepTotal: whole || !day ? value("steps") : shown.reduce((sum, item) => sum + item[1], 0), resting: value("restingHeart"), hrv: value("hrv"), breathing: value("respiratory"), energy,
       ripple: place("hrv"), fire: energy === null ? 0 : clamp(typicalEnergy ? energy / typicalEnergy : .6, .15, 1.8),
       ready: insights ? readiness(series, date) : null
     };
@@ -148,7 +181,12 @@ export function initLandscape({ say }) {
     for (const target of [canvas, strip, base]) { target.width = W; target.height = H; }
     for (const target of [canvas, strip]) { target.style.width = `${W * unit}px`; target.style.height = `${H * unit}px`; }
     if (painting) preparePlate();
+    measureDial();
     dirty = true;
+  }
+  function measureDial() {
+    const box = dialHost.getBoundingClientRect(), from = stage.getBoundingClientRect();
+    dialBox = box.width ? { x: box.left - from.left, y: box.top - from.top, w: box.width, h: box.height } : null;
   }
 
   function preparePlate() {
@@ -362,7 +400,10 @@ export function initLandscape({ say }) {
     const { horizon, tilt } = cam, seconds = reduced.matches ? 0 : time / 1000, light = scene.light;
     const dim = (color, floor = .45) => `rgb(${color.map(part => Math.round(part * Math.max(light, floor))).join(" ")})`;
     const sunX = Math.round(scene.hour / 24 * W), height = sunElevation(scene.hour, scene.date), size = Math.max(5, Math.round(H * .036 * lerp(1, .6, tilt)));
-    const sunY = Math.round(horizon * (height > -.06 ? lerp(.5, .16, clamp(height / .5, 0, 1)) : .2)); scene.sunX = sunX; scene.sunY = sunY; scene.sunSize = size;
+    let sunY = Math.round(horizon * (height > -.06 ? lerp(.5, .16, clamp(height / .5, 0, 1)) : .2));
+    /* The sun and moon pass below the sundial rather than behind it. */
+    if (dialBox) sunY = Math.round(lerp(sunY, Math.max(sunY, (dialBox.y + dialBox.h) / unit + size + 8), smooth((sunX + size * 3 - dialBox.x / unit) / (size * 3)) * (1 - tilt)));
+    scene.sunX = sunX; scene.sunY = sunY; scene.sunSize = size;
     const disc = (radius, color, bite = 0) => { view.fillStyle = color; for (let y = -radius; y <= radius; y += 1) for (let x = -radius; x <= radius; x += 1) if (x * x + y * y <= radius * radius + 1 && !(bite && (x - bite) ** 2 + (y + bite * .6) ** 2 <= (radius * .92) ** 2)) view.fillRect(sunX + x, sunY + y, 1, 1); };
     if (height > -.06) { disc(size + 5, "rgb(255 236 176 / .22)"); disc(size, height < .2 ? "#ffd9a0" : "#fff7da"); }
     else { disc(size + 5, "rgb(200 216 255 / .09)"); disc(size, "#ecf0e2", Math.round(size * .5)); }
@@ -444,14 +485,18 @@ export function initLandscape({ say }) {
     const add = (href, text, x, y) => tags.push({ href, text, x: x * unit, y: y * unit });
     if (signedOut) add("/auth/login", "Connect Google", W / 2, H * .9);
     const day = scene.sleep.length && scene.slept !== null ? [...scene.sleep].sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] : null;
-    add("#summary", `${clockText(scene.hour)} now`, scene.sunX, enabled ? scene.sunY + scene.sunSize + 14 : 14);
+    add("#summary", scene.away ? clockText(scene.hour) : `${clockText(scene.hour)} now`, scene.sunX, enabled ? scene.sunY + scene.sunSize + 14 : 14);
+    if (scene.away && !signedOut && !heart.length && scene.state !== "ready") add("#timelineSection", scene.state === "loading" ? `Loading ${dayText(scene.date)}` : `${dayText(scene.date)} couldn't be loaded`, W / 2, cam.horizon * .72);
+    else if (scene.isPast && scene.day && !scene.day.heart.length && !scene.day.steps.length) add("#timelineSection", `Nothing recorded on ${dayText(scene.date)}`, W / 2, cam.horizon * .72);
     if (heart.length) {
       const last = heart.at(-1), fresh = scene.hour - last[0] < .5, column = clamp(Math.round(last[0] / 24 * W), 0, W - 1);
       let best = heart[0]; for (const point of heart) if (point[1] > best[1]) best = point;
       const at = fresh ? column : clamp(Math.round(best[0] / 24 * W), 0, W - 1);
-      add("#heart", fresh ? `Heart rate ${Math.round(last[1])}` : `Heart rate, highest ${Math.round(best[1])}`, at, (tops?.[at] === tops?.[at] && tops ? tops[at] : cam.horizon * .6) - 5);
+      let peak = at; while (tops && peak > at - 6 && peak > 0 && tops[peak] !== tops[peak]) peak -= 1; /* The ridge can end a column or two early. */
+      add("#heart", fresh ? `Heart rate ${Math.round(last[1])}` : `Heart rate, highest ${Math.round(best[1])}`, at, (tops && tops[peak] === tops[peak] ? tops[peak] : cam.horizon * .6) - 5);
     }
-    if (day) add("#sleep", `Slept ${hoursText(scene.slept)}`, (day[0] + day[1]) / 48 * W, cam.horizon * .3);
+    if (scene.asleep) add("#sleep", "Asleep", scene.hour / 24 * W, cam.horizon * .3);
+    else if (day) add("#sleep", `Slept ${hoursText(scene.slept)}`, (day[0] + day[1]) / 48 * W, cam.horizon * .3);
     if (scene.stepTotal !== null) { const top = scene.steps.reduce((a, b) => b[1] > a[1] ? b : a, [clamp(scene.hour - 1, 0, 22), 0]); add("#steps", `${whole(scene.stepTotal)} steps`, (top[0] + .5) / 24 * W, enabled ? scene.flowerTop : cam.horizon + 26); }
     if (enabled) {
       if (scene.resting && scene.cabin) add("#heart", `Resting heart ${Math.round(scene.resting)}`, scene.cabin.x, scene.cabin.y - 2);
@@ -468,7 +513,8 @@ export function initLandscape({ say }) {
       labelHost.replaceChildren(...tags.map(tag => { const link = document.createElement("a"); link.href = tag.href; link.textContent = tag.text; return link; }));
     }
     /* Later tags give way: nudge up, then down, then drop. */
-    const taken = [], edge = stage.clientWidth;
+    measureDial();
+    const taken = dialBox ? [dialBox] : [], edge = stage.clientWidth;
     [...labelHost.children].forEach((link, index) => {
       link.hidden = false;
       const tag = tags[index], w = link.offsetWidth, h = link.offsetHeight, x = clamp(tag.x - w / 2, 8, edge - w - 8);
@@ -528,15 +574,84 @@ export function initLandscape({ say }) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(tick); };
   const nudge = () => { wake = true; schedule(); };
 
-  function refresh() {
+  function refresh(rows = true) {
     scene = describe(); dirty = true;
     const sun = sunElevation(scene.hour, scene.date), root = document.documentElement;
     root.dataset.dayPhase = sun < -.12 ? "night" : sun < .2 ? scene.hour < 12 ? "dawn" : "dusk" : "day";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", `rgb(${skyAt(sun).top.map(Math.round).join(",")})`);
     const facts = [scene.heart.length && `latest heart rate ${Math.round(scene.heart.at(-1)[1])}`, scene.slept !== null && `slept ${hoursText(scene.slept)}`, scene.stepTotal !== null && `${whole(scene.stepTotal)} steps`].filter(Boolean);
-    canvas.setAttribute("aria-label", `Pixel landscape of Sard's day at ${clockText(scene.hour)}${facts.length ? `: ${facts.join(", ")}` : unreachable ? ": today's readings could not be loaded" : ""}.`);
-    drawRows(); nudge();
+    canvas.setAttribute("aria-label", `Pixel landscape of Sard's day at ${clockText(scene.hour)}${facts.length ? `: ${facts.join(", ")}` : scene.state === "failed" ? ": readings could not be loaded" : ""}.`);
+    showDial(); if (rows) drawRows(); nudge();
+    onView({ live: !scene.away, isPast: scene.isPast, date: scene.date, hour: scene.hour, day: scene.day, state: scene.state, heart: scene.heart });
   }
+
+  /* ---- Sundial: turning it moves the whole scene through time ---- */
+
+  const dialHost = document.querySelector("#sundial"), dial = document.querySelector("#dial"), dialText = document.querySelector("#dialText"), dialDate = document.querySelector("#dialDate");
+  const dialNow = document.querySelector("#dialNow"), dialBack = document.querySelector("#dialBack"), dialNext = document.querySelector("#dialNext");
+  const dialView = dial.getContext("2d");
+  dial.width = dial.height = DIAL;
+  const dayText = (date, extra) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", month: "short", day: "numeric", ...(date.slice(0, 4) === dateOf(present()).slice(0, 4) ? {} : { year: "numeric" }), ...extra });
+  let dialKey = "", settle = 0, turning = 0, startAsked = false;
+  function showDial() {
+    const now = present(), today = dateOf(now), { date, hour } = scene, key = [date, Math.floor(hour * 12), today, scene.away, Math.floor(now / 300000), first, signedOut].join();
+    dialText.textContent = `${dayText(date, { weekday: "short" })}, ${clockText(hour)}`;
+    dial.setAttribute("aria-valuenow", Math.floor(hour * 60)); dial.setAttribute("aria-valuetext", dialText.textContent);
+    if (key === dialKey) return;
+    dialKey = key;
+    dialHost.hidden = signedOut;
+    paintDial(dialView, { hour, date, limit: date === today ? now % DAY / HOUR : 24, nowHour: scene.away && date === today ? now % DAY / HOUR : null });
+    dialDate.max = today; if (first) dialDate.min = first;
+    if (document.activeElement !== dialDate) dialDate.value = date;
+    dialNow.hidden = !scene.away; dialNext.disabled = date >= today; dialBack.disabled = Boolean(first) && date <= first;
+  }
+  async function findStart() {
+    if (startAsked) return;
+    startAsked = true;
+    try {
+      const response = await fetch("/api/timeline?metric=steps");
+      if (!response.ok) throw new Error();
+      first = (await response.json()).items[0]?.date || null; showDial();
+    } catch { startAsked = false; }
+  }
+  function seekTo(wall) {
+    findStart();
+    const now = present();
+    /* Within a few minutes of the present means the present. */
+    seek = wall > now - 150000 ? null : Math.max(wall, first ? midnight(first) : midnight("2014-01-01"));
+    if (!turning) turning = requestAnimationFrame(() => { turning = 0; refresh(clock().date !== scene.date); });
+    /* Fetch once the dial rests, so sweeping past days does not request each one. */
+    clearTimeout(settle);
+    settle = setTimeout(() => { if (seek === null) return; const { date } = clock(); want(date); if (!first || date > first) want(shiftDate(date, -1)); refresh(); }, 260);
+  }
+  const wallNow = () => seek ?? present();
+  function turnTo(event) {
+    const box = dial.getBoundingClientRect(), dx = event.clientX - box.left - box.width / 2, dy = event.clientY - box.top - box.height / 2;
+    if (Math.hypot(dx, dy) < 6) return;
+    /* The nearest moment with that hour, so passing midnight carries on into the next or previous day. */
+    const target = (12 + Math.atan2(dx, -dy) / Math.PI * 12) * HOUR, at = wallNow();
+    const turn = ((target - at % DAY) % DAY + DAY * 1.5) % DAY - DAY / 2;
+    seekTo(Math.round((at + turn) / 300000) * 300000);
+  }
+  /* A first press stays on the day being shown; only turning crosses midnight. */
+  dial.addEventListener("pointerdown", event => {
+    if (event.button) return;
+    dial.setPointerCapture(event.pointerId); dial.classList.add("turning");
+    const box = dial.getBoundingClientRect(), dx = event.clientX - box.left - box.width / 2, dy = event.clientY - box.top - box.height / 2;
+    if (Math.hypot(dx, dy) >= 6) seekTo(midnight(clock().date) + Math.min(287, Math.round((12 + Math.atan2(dx, -dy) / Math.PI * 12) * 12)) * 300000);
+  });
+  dial.addEventListener("pointermove", event => { if (dial.hasPointerCapture(event.pointerId)) turnTo(event); });
+  for (const type of ["pointerup", "pointercancel"]) dial.addEventListener(type, () => dial.classList.remove("turning"));
+  dial.addEventListener("keydown", event => {
+    const step = { ArrowLeft: -HOUR / 4, ArrowDown: -HOUR / 4, ArrowRight: HOUR / 4, ArrowUp: HOUR / 4, PageDown: -DAY, PageUp: DAY }[event.key];
+    if (step) seekTo(wallNow() + step); else if (event.key === "Home") seekTo(midnight(clock().date)); else if (event.key === "End") seekTo(present()); else return;
+    event.preventDefault();
+  });
+  dialBack.addEventListener("click", () => seekTo(wallNow() - DAY));
+  dialNext.addEventListener("click", () => seekTo(wallNow() + DAY));
+  dialNow.addEventListener("click", () => { seekTo(present()); dial.focus({ preventScroll: true }); });
+  dialDate.addEventListener("click", () => { findStart(); try { dialDate.showPicker(); } catch { /* The browser opens its own picker. */ } });
+  dialDate.addEventListener("change", () => { if (dialDate.value && dialDate.validity.valid) seekTo(midnight(dialDate.value) + clock().hour * HOUR); });
 
   /* ---- Rows of drawn charts between the metrics ---- */
 
@@ -544,7 +659,7 @@ export function initLandscape({ say }) {
     if (!host) return;
     const width = host.clientWidth, count = items.length;
     if (!width) return;
-    if (!count) { host.replaceChildren(Object.assign(document.createElement("p"), { className: "row-empty", textContent: insights || today ? "No readings yet." : unreachable ? "Readings couldn't be loaded." : "Loading readings." })); return; }
+    if (!count) { host.replaceChildren(Object.assign(document.createElement("p"), { className: "row-empty", textContent: insights || scene.day ? "No readings yet." : scene.state === "failed" ? "Readings couldn't be loaded." : "Loading readings." })); return; }
     const step = 3, w = Math.floor(width / step), h = 52, most = Math.max(...items.map(item => item.value || 0), 1e-6), slot = w / count;
     const picture = document.createElement("canvas"); picture.width = w; picture.height = h; picture.setAttribute("aria-hidden", "true");
     const c = picture.getContext("2d"); c.fillStyle = "rgb(255 255 255 / .28)"; c.fillRect(0, h - 1, w, 1);
@@ -567,7 +682,7 @@ export function initLandscape({ say }) {
       const left = x - (width >> 1); rect(c, "#6b7391", left, foot - tall, width, tall); rect(c, "#a7b0d2", left, foot - tall, Math.max(1, width >> 1), tall); rect(c, "#e6ebff", left, foot - tall, width, 1);
       for (let y = foot - tall + 4; y < foot - 1; y += 6) rect(c, "#565d7c", left + 1 + y % 3, y, Math.max(1, width >> 1), 1);
     });
-    row(document.querySelector("#stepsRow"), today ? Array.from({ length: 24 }, (_, hour) => { const value = scene.steps.find(item => item[0] === hour)?.[1] ?? null; return { value, label: clockText(hour), tip: `${value === null ? "No steps yet" : `${whole(value)} steps`}|${clockText(hour)} to ${clockText(hour + 1)}` }; }) : [], (c, x, foot, tall, width) => {
+    row(document.querySelector("#stepsRow"), scene.day ? Array.from({ length: 24 }, (_, hour) => { const value = scene.daySteps.find(item => item[0] === hour)?.[1] ?? null; return { value, label: clockText(hour), tip: `${value === null ? scene.isPast ? "No steps" : "No steps yet" : `${whole(value)} steps`}|${clockText(hour)} to ${clockText(hour + 1)}` }; }) : [], (c, x, foot, tall, width) => {
       rect(c, "#4d8a45", x, foot - tall, 1, tall); if (tall > 9) { rect(c, "#4d8a45", x + 1, foot - (tall >> 1), 2, 1); rect(c, "#4d8a45", x - 2, foot - (tall >> 1) + 3, 2, 1); }
       const r = clamp(Math.floor(width / 3), 1, 3); rect(c, "#ffd03e", x - r, foot - tall - 1, r * 2 + 1, 3); rect(c, "#ffd03e", x - 1, foot - tall - 1 - Math.min(2, r), 3, 3 + Math.min(2, r) * 2); rect(c, "#a65c18", x, foot - tall, 1, 1);
     });
@@ -575,7 +690,9 @@ export function initLandscape({ say }) {
     row(document.querySelector("#workoutRow"), insights ? back(14).map(day => { const done = workouts.filter(item => item.date === day), value = done.reduce((sum, item) => sum + item.minutes, 0); return { value, label: nice(day), tip: `${value ? `${whole(value)} min, ${done.map(item => item.title).join(", ")}` : "No workouts"}|${nice(day)}` }; }) : [], (c, x, foot, tall) => { const tree = pineSprite(Math.max(7, tall)); c.drawImage(tree, x - (tree.width >> 1), foot - tree.height); });
     const energy = scene.energy, usual = usualRange(series.activeEnergy, date);
     const text = document.querySelector("#energyText");
-    text.textContent = energy === null ? "Active energy hasn't synced yet today." : `${say("activeEnergy", energy)} burned moving so far${usual ? `, against ${say("activeEnergy", usual.median)} on a typical full day` : ""}.`;
+    document.querySelector("#sleepRowTitle").textContent = scene.isPast ? `14 nights to ${dayText(date)}` : "Last 14 nights";
+    document.querySelector("#workoutRowTitle").textContent = `Workout minutes, ${scene.isPast ? `14 days to ${dayText(date)}` : "last 14 days"}`;
+    text.textContent = energy === null ? scene.isPast ? scene.state === "loading" ? `Loading ${dayText(date)}.` : "No active energy was recorded that day." : "Active energy hasn't synced yet today." : `${say("activeEnergy", energy)} burned moving${scene.isPast ? "" : " so far"}${usual ? `, against ${say("activeEnergy", usual.median)} on a typical full day` : ""}.`;
   }
 
   /* ---- Wiring ---- */

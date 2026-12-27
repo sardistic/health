@@ -94,11 +94,11 @@ export function matchedPairs(left, right, lag = 0) {
 }
 
 // `say(key, value)` formats a value with its unit; `name(key)` names a metric mid-sentence.
-export function dailySummary({ series, nights = [], workouts = [], today, say, name }) {
+export function dailySummary({ series, nights = [], workouts = [], today, say, name, finished = false }) {
   const sentences = [];
   const usualText = (key, usual) => `${say(key, usual.low, false)}–${say(key, usual.high)}`;
   const slept = valueOn(series.sleepDuration, today), usualSleep = usualRange(series.sleepDuration, today);
-  if (slept === null) sentences.push("Sard's sleep last night hasn't synced yet.");
+  if (slept === null) sentences.push(finished ? "No sleep was recorded that night." : "Sard's sleep last night hasn't synced yet.");
   else {
     const stretches = nights.find(night => night.date === today)?.sessions.length || 1;
     const split = stretches > 1 ? ` across ${stretches} stretches` : "";
@@ -109,7 +109,7 @@ export function dailySummary({ series, nights = [], workouts = [], today, say, n
   const done = workouts.filter(item => item.date === today);
   if (steps !== null) {
     const exercise = done.length ? ` and ${done.length} ${done.length === 1 ? "workout" : "workouts"}` : "";
-    sentences.push(`So far today: ${say("steps", steps)}${exercise}${usualSteps ? `, against ${say("steps", usualSteps.median)} on a typical full day` : ""}.`);
+    sentences.push(`${finished ? "That day" : "So far today"}: ${say("steps", steps)}${exercise}${usualSteps ? `, against ${say("steps", usualSteps.median)} on a typical full day` : ""}.`);
   }
   const measured = ["restingHeart", "hrv", "respiratory", "spo2", "temperature"].map(key => {
     const value = valueOn(series[key], today), usual = usualRange(series[key], today);
@@ -117,6 +117,6 @@ export function dailySummary({ series, nights = [], workouts = [], today, say, n
   }).filter(item => item.state);
   const unusual = measured.filter(item => item.state !== "usual");
   if (unusual.length) sentences.push(`Out of the ordinary: ${unusual.map(item => `${name(item.key)} at ${say(item.key, item.value)}, ${item.state} the usual ${usualText(item.key, item.usual)}`).join("; ")}.`);
-  else if (measured.length >= 3) sentences.push("All other overnight readings are in their usual range.");
+  else if (measured.length >= 3) sentences.push(`All other overnight readings ${finished ? "were" : "are"} in their usual range.`);
   return sentences;
 }

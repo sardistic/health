@@ -1,4 +1,4 @@
-import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=1";
+import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=2";
 
 const $ = selector => document.querySelector(selector);
 const DAY = 86400000;
@@ -47,7 +47,7 @@ export function rangeSpark(values, usual, width = 100, height = 30) {
 }
 
 export function initPanels({ specs, timeline }) {
-  let data = null, calendarMetric = "steps", calendarItems = null, calendarStarted = false, calendarRequest = 0;
+  let data = null, viewed = null, calendarMetric = "steps", calendarItems = null, calendarStarted = false, calendarRequest = 0;
 
   const amount = (key, value) => {
     const { digits, signed } = specs[key], text = fixed(Math.abs(value), digits);
@@ -56,9 +56,17 @@ export function initPanels({ specs, timeline }) {
   const say = (key, value, unit = true) => key === "sleepDuration" ? duration(value) : `${amount(key, value)}${unit ? `${specs[key].unit === "%" ? "" : " "}${specs[key].unit}` : ""}`;
   const usualText = (key, usual) => `${say(key, usual.low, false)}–${say(key, usual.high, false)}`;
 
-  // Where the latest reading sits against the 30 days before it.
-  function status(key) {
-    const items = (data?.series[key] || []).filter(item => Number.isFinite(item.value));
+  // Days older than the loaded 90 still have their own readings, just no usual range.
+  function seriesOn(date) {
+    const daily = viewed?.date === date ? viewed.daily || {} : {}, series = { ...data?.series };
+    for (const key of Object.keys(daily)) if (Number.isFinite(daily[key]) && valueOn(series[key], date) === null) series[key] = [...(series[key] || []), { date, value: daily[key] }].sort((left, right) => left.date.localeCompare(right.date));
+    return series;
+  }
+
+  // Where the latest reading, or the one on `date`, sits against the 30 days before it.
+  function status(key, date = null) {
+    const items = ((date ? seriesOn(date) : data?.series || {})[key] || []).filter(item => Number.isFinite(item.value) && (!date || item.date <= date));
+    if (date && items.at(-1)?.date !== date) return null;
     const latest = items.at(-1);
     if (!latest) return null;
     const usual = usualRange(items, latest.date);
@@ -67,25 +75,25 @@ export function initPanels({ specs, timeline }) {
   }
 
   function renderOverview() {
-    const today = localToday(), result = readiness(data.series, today);
-    const sentences = dailySummary({ series: data.series, nights: data.nights, workouts: data.workouts, today, say, name: key => NAMES[key] || specs[key].title.toLowerCase() });
+    const today = viewed?.date || localToday(), series = viewed ? seriesOn(today) : data.series, result = readiness(series, today);
+    const sentences = dailySummary({ finished: Boolean(viewed), series, nights: data.nights, workouts: data.workouts, today, say, name: key => NAMES[key] || specs[key].title.toLowerCase() });
     $("#daySummary").textContent = sentences.join(" ");
     $("#readinessScore").textContent = result ? result.score : "--";
     $("#readinessRing").style.setProperty("--score", result?.score ?? 0);
     $("#readinessLabel").textContent = result ? result.label : "Not enough data yet";
     $("#readinessReasons").innerHTML = result ? result.factors.map(factor => `<li><span>${escape(specs[factor.key].title)}</span><strong>${say(factor.key, factor.value)}</strong><small>${STANDING[factor.standing]} · ${usualText(factor.key, factor.usual)}</small><b title="Effect on readiness">${factor.effect > 0 ? "+" : factor.effect < 0 ? "−" : "±"}${Math.abs(factor.effect)}</b></li>`).join("") : "";
-    $("#readinessBasis").textContent = result ? `Starts at 70, which means in line with the last 30 days.${result.date === today ? "" : ` Based on ${dateLabel(result.date)}; today hasn't synced yet.`}` : "Readiness needs a week of sleep and heart readings.";
+    $("#readinessBasis").textContent = result ? `Starts at 70, which means in line with the last 30 days.${result.date === today ? "" : ` Based on ${dateLabel(result.date)}; ${viewed ? "that day had too few readings" : "today hasn't synced yet"}.`}` : "Readiness needs a week of sleep and heart readings.";
     const lead = result && [...result.factors].sort((left, right) => left.effect - right.effect)[0];
     $("#recoveryMessage").textContent = !result ? "Recovery signals appear once there is a baseline to compare with."
-      : lead.effect < -2 ? `${specs[lead.key].title} is holding recovery back most: ${say(lead.key, lead.value)}, against a usual ${usualText(lead.key, lead.usual)}.`
-        : "Nothing is pulling recovery below normal.";
+      : lead.effect < -2 ? `${specs[lead.key].title} ${viewed ? "held" : "is holding"} recovery back most: ${say(lead.key, lead.value)}, against a usual ${usualText(lead.key, lead.usual)}.`
+        : viewed ? "Nothing pulled recovery below normal." : "Nothing is pulling recovery below normal.";
   }
 
   function renderCards() {
     for (const [key, chip, sub] of [["sleepDuration", "#sleepTrend", "#sleepSub"], ["steps", "#stepsTrend", "#stepsSub"]]) {
-      const current = status(key);
+      const current = status(key, viewed?.date);
       $(chip).textContent = current?.label || "—";
-      if (!current) continue;
+      if (!current) { if (viewed) $(sub).textContent = viewed.loading ? "Loading" : `Nothing recorded on ${dateLabel(viewed.date)}`; continue; }
       if (key === "steps") $(sub).textContent = current.usual ? `Typical full day ${say(key, current.usual.median, false)} · goal 10,000` : "of 10,000 goal";
       else {
         const stretches = data.nights?.find(night => night.date === current.latest.date)?.sessions.length || 1;
@@ -94,9 +102,9 @@ export function initPanels({ specs, timeline }) {
       }
     }
     for (const [name, key] of [["hrv", "hrv"], ["spo2", "spo2"], ["resp", "respiratory"]]) {
-      const current = status(key);
-      if (!current) continue;
-      $(`#${name}Chart`).innerHTML = rangeSpark(data.series[key].slice(-14).map(item => item.value), current.usual);
+      const current = status(key, viewed?.date);
+      if (!current) { if (viewed) { $(`#${name}Chart`).innerHTML = ""; $(`#${name}Usual`).textContent = "Not recorded"; } continue; }
+      $(`#${name}Chart`).innerHTML = rangeSpark((viewed ? seriesOn(viewed.date) : data.series)[key].filter(item => !viewed || item.date <= viewed.date).slice(-14).map(item => item.value), current.usual);
       $(`#${name}Usual`).textContent = current.usual ? `${current.label} · ${usualText(key, current.usual)}` : current.range;
     }
   }
@@ -252,6 +260,8 @@ export function initPanels({ specs, timeline }) {
   return {
     status,
     say,
+    /* Points the sections beside the landscape at a past day; null returns to the latest. */
+    showDay(next) { viewed = next; if (data) { renderOverview(); renderCards(); } },
     render(next) {
       data = next;
       renderOverview();
