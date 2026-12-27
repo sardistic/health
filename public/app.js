@@ -1,8 +1,8 @@
-import { initLandscape } from "/landscape.js?v=12";
-import { initTimeline } from "/timeline.js?v=8";
-import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=5";
+import { initLandscape } from "/landscape.js?v=14";
+import { initTimeline } from "/timeline.js?v=9";
+import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=6";
 import { pixelate } from "/art.js?v=2";
-import { initStars } from "/stars.js?v=4";
+import { initStars } from "/stars.js?v=5";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];

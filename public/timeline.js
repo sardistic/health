@@ -1,4 +1,4 @@
-import { CUMULATIVE, metricKind, standing, usualRange, withoutStrays } from "/analysis.js?v=3";
+import { CUMULATIVE, metricKind, standing, usualRange, withoutStrays } from "/analysis.js?v=4";
 import { icon, paint, pixelate, PIXEL, styleOf } from "/art.js?v=2";
 const DAY = 86400000;
 const PRESETS = { "2W": 13, "1M": 30, "3M": 91, "1Y": 365 };

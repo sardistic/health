@@ -73,15 +73,21 @@ export function almanac(start, longitude) {
   }
   const at = (values, hour) => { const place = clamp(hour, 0, 24) * STEP, slot = Math.min(SLOTS - 1, Math.floor(place)); return values[slot] + (values[slot + 1] - values[slot]) * (place - slot); };
   const crossing = (values, way) => { for (let slot = 0; slot < SLOTS; slot += 1) { const a = values[slot] - EDGE, b = values[slot + 1] - EDGE; if (a * way < 0 && b * way >= 0) return (slot + a / (a - b)) / STEP; } return null; };
-  const faces = [];
+  const faces = [], peak = values => { let best = 0; for (let slot = 1; slot <= SLOTS; slot += 1) if (values[slot] > values[best]) best = slot; return best / STEP; };
   return {
     sun: hour => at(sun, hour), moon: hour => at(moon, hour),
     /* Hours the moon trails the sun across the sky: 0 when new, 12 when full. */
     trail: hour => { const slot = Math.round(clamp(hour, 0, 24) * STEP); return gap[slot]; },
     /* The phase hardly changes in half an hour, so it is worked out once for each. */
     face: hour => { const half = Math.round(clamp(hour, 0, 24) * 2); return faces[half] ||= moonFace(start + half / 2 * HOUR, longitude); },
+    sunTop: peak(sun), moonTop: peak(moon),
     sunrise: crossing(sun, 1), sunset: crossing(sun, -1), moonrise: crossing(moon, 1), moonset: crossing(moon, -1)
   };
+}
+
+/* A day in brief, for drawing many at once: the sine of the sun's altitude in each of `slots` parts, and how much of the moon is lit. */
+export function daylight(start, longitude, slots) {
+  return { heights: Float32Array.from({ length: slots }, (_, slot) => { const ms = start + (slot + .5) / slots * DAY; return sin(seen(sunPlace(ms), ms, longitude).altitude); }), lit: moonFace(start + DAY / 2, longitude).lit };
 }
 
 /* Planets from JPL's approximate orbits (1800 to 2050): size, eccentricity, tilt, position, perihelion, node, then their change per century. */

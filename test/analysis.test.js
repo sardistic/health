@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bests, dailySummary, matchedPairs, metricKind, readiness, shiftDate, sleepTimes, standing, usualRange, weekRecap, withoutStrays } from "../public/analysis.js";
+import { bests, dailySummary, matchedPairs, metricKind, nightQuality, readiness, shiftDate, sleepTimes, standing, usualRange, weekRecap, withoutStrays } from "../public/analysis.js";
 import { buildConnections, normalizeSleep, normalizeWorkouts } from "../lib/health.js";
 
 const today = "2026-12-26";
@@ -13,6 +13,16 @@ test("a broken night becomes one total with both stretches in tracker-local time
   assert.equal(rest.length, 0);
   assert.equal(night.minutes, 317);
   assert.deepEqual(night.sessions, [[-48, 56], [202, 463]]);
+});
+
+test("sleep quality rewards long, unbroken, restful nights and skips what was not recorded", () => {
+  assert.equal(nightQuality({ hours: null, efficiency: 99, deep: 90, rem: 100 }), null);
+  assert.equal(nightQuality({ hours: 8, efficiency: 98, deep: 100, rem: 120 }).score, 100);
+  assert.equal(nightQuality({ hours: 3, efficiency: 70, deep: 10, rem: 10 }).score, 0);
+  assert.equal(nightQuality({ hours: 6, efficiency: null, deep: null, rem: null }).score, 50);
+  const short = nightQuality({ hours: 5, efficiency: 90, deep: 50, rem: 60 }), long = nightQuality({ hours: 7.5, efficiency: 97, deep: 80, rem: 100 });
+  assert.ok(short.score < long.score);
+  assert.equal(long.parts, "7h 30m asleep, 97% of time in bed asleep, 40% of it deep or REM sleep");
 });
 
 test("workouts use the date where they happened", () => {

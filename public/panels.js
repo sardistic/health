@@ -1,4 +1,4 @@
-import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=3";
+import { CUMULATIVE, bests, dailySummary, matchedPairs, metricKind, readiness, sleepTimes, standing, usualRange, valueOn, weekRecap } from "/analysis.js?v=4";
 import { pixelate, ring } from "/art.js?v=2";
 
 const $ = selector => document.querySelector(selector);

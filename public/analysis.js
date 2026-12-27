@@ -64,6 +64,19 @@ export function readiness(series, today) {
   return { date, score, label, factors };
 }
 
+// How good a night was, 0 to 100: half for length (4 hours or less earns nothing, 8 earns it all),
+// a quarter for the share of time in bed spent asleep, a quarter for the share in deep and REM sleep.
+// Parts that were not recorded are left out; without a length there is no score.
+export function nightQuality({ hours, efficiency, deep, rem }) {
+  if (!Number.isFinite(hours) || hours <= 0) return null;
+  const staged = Number.isFinite(deep) && Number.isFinite(rem), restful = staged ? (deep + rem) / 60 / hours : 0, minutes = Math.round(hours * 60);
+  const parts = [[50, (hours - 4) / 4, `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m asleep`]];
+  if (Number.isFinite(efficiency)) parts.push([25, (efficiency - 75) / 23, `${Math.round(efficiency)}% of time in bed asleep`]);
+  if (staged) parts.push([25, (restful - .25) / .2, `${Math.round(restful * 100)}% of it deep or REM sleep`]);
+  const most = parts.reduce((sum, part) => sum + part[0], 0), got = parts.reduce((sum, [weight, share]) => sum + weight * clamp(share, 0, 1), 0);
+  return { score: Math.round(got / most * 100), parts: parts.map(part => part[2]).join(", ") };
+}
+
 export function weekRecap(series, workouts, today) {
   const week = shiftDate(today, -7), prior = shiftDate(today, -14);
   const rows = ["steps", "sleepDuration", "activeMinutes", "restingHeart", "hrv"].flatMap(key => {

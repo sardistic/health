@@ -157,7 +157,7 @@ main svg .cross { stroke: rgb(255 240 186 / .6); stroke-width: var(--px); shape-
   .land-nav .section-nav a { padding: 15px 1px !important; font-size: 18.67px !important; letter-spacing: 0 !important; }
   .scene-tags a, .day-cue { font-size: 23.33px !important; }
   .day-cue { left: 8px; transform: none; max-width: 236px; height: auto; min-height: 44px; padding: 4px 8px; line-height: 1.1; text-align: left; }
-  .day-title { top: 27%; right: 152px; padding: 0 8px; font-size: 37.33px !important; }
+  .day-title { top: 27%; right: 172px; padding: 0 8px; font-size: 37.33px !important; }
   .station h1 { font-size: 56px !important; }
   :is(main .panel h2, main .signal-heading h2, .history-head h2) { font-size: var(--face-title) !important; }
   .timeline-readout strong { font-size: 56px !important; }

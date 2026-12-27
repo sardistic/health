@@ -139,3 +139,12 @@
 - Never list the Sun returning to its birth place, an age, or a birthday date. "The next birthday" is as close as the text goes.
 - Eclipses use the real size of Earth's shadow and match the published dates for 2027 to 2030.
 - The guide says plainly that controlled tests have not found astrology to work better than chance. No health advice, and body folklore is labelled as folklore.
+
+## 2026-12-27 — The whole day at speed, a draggable timeline, and a cabin sized by sleep
+
+- Going faster than about a day a second, or holding the timeline, spreads the day's light across the screen: each column is lit as at its own hour, with the sun's path, its highest point, and the hours of daylight written out. This supersedes "day and night blend into one steady light"; the screen still never flashes, because neighbouring days differ by only minutes. The nearest ridges melt into slow outlines.
+- The timeline then opens into a calendar, one row a day and midnight to midnight, with the moon's phase beside it. Clicking goes to that moment; dragging moves a day per row and keeps the hour.
+- At that speed the dial drops its hand and the clock time, and shows the day's share of light with the sun and moon at their highest.
+- The campfire and the cabin stay, with their labels, and follow each day passed. Fires are scaled against the middle of all days on record, so they can be compared with one another.
+- The cabin's size is sleep quality, 0 to 100 (`nightQuality` in `public/analysis.js`): half for length (4 to 8 hours), a quarter for time in bed spent asleep (75 to 98%), a quarter for the share of deep and REM sleep (25 to 45%). It is this site's own estimate, not the tracker's score. Parts not recorded are left out; no sleep recorded means a middling cabin and no label. Its window still blinks at the resting heart rate.
+- Labels in the scene are changed in place, never removed. A finger that came down on a removed label lost the rest of its swipe.

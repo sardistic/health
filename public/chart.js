@@ -1,4 +1,4 @@
-import { backward, moonFace, moonPlace, zodiac } from "./sky.js?v=2";
+import { backward, moonFace, moonPlace, zodiac } from "./sky.js?v=3";
 import { CYCLES, EXPECT, LINK_READINGS, SEASONS } from "./readings.js?v=1";
 
 /* Sard's birth chart and what tradition reads from it. Pure, so Node can test it.
