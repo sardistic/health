@@ -1,4 +1,4 @@
-import { initLandscape } from "/landscape.js?v=8";
+import { initLandscape } from "/landscape.js?v=9";
 import { initTimeline } from "/timeline.js?v=8";
 import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=5";
 import { pixelate } from "/art.js?v=2";
