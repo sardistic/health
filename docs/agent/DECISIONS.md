@@ -110,7 +110,7 @@
 
 ## 2026-12-26 — Tilting a phone travels and steers
 
-- Holding a lean of about ten degrees moves through the days on its own: left or back (top edge toward the holder) to earlier days, right or forward (top edge down) toward today. It starts slowly and speeds up the longer it is held, and goes faster when the sideways and forward leans agree. It never passes three days a second, so nothing flashes.
+- Holding a lean of about ten degrees moves through the days on its own: left or forward (top edge down) to earlier days, right or back (top edge toward the holder) toward today. It starts slowly and speeds up the longer it is held, and goes faster when the sideways and forward leans agree. It never passes three days a second, so nothing flashes.
 - Levelling the phone lands on a whole day. Touching the screen stops it until the phone is level again, or after five seconds accepts the new angle as level.
 - Leaning also drifts the far ranges and slides a passing ridge to one side. The front ridge stays put at rest because its position is its hour.
 - Only at the top of the page, on touch devices; off with reduced motion, with the landscape off, and with a dialog open.

@@ -855,7 +855,7 @@ export function initLandscape({ onView = () => {} }) {
     clearTimeout(titled); titled = setTimeout(() => { if (pos === null) dayTitle.classList.remove("shown"); }, 700);
   }
 
-  /* ---- Tilting a phone travels and steers: left to earlier days, right toward today; back to earlier days, forward toward today ---- */
+  /* ---- Tilting a phone travels and steers: left to earlier days, right toward today; forward to earlier days, back toward today ---- */
 
   let steer = 0, lean = null, level = 0, leaned = 0, painted = 0, tilted = 0, paused = 0, pitch = 0, pitchLevel = 0;
   const tiltCue = document.querySelector("#tiltCue");
@@ -887,16 +887,16 @@ export function initLandscape({ onView = () => {} }) {
     passively(off, passed);
   }
   /* Held past about ten degrees, the days go by on their own: slowly at first, faster the longer it is held.
-     Left or back goes to earlier days, right or forward toward today; leaning both ways at once is faster. */
+     Left or forward goes to earlier days, right or back toward today; leaning both ways at once is faster. */
   function passively(off, passed) {
-    const down = turned(pitchLevel - pitch), upright = Math.abs(off) < .1 && Math.abs(down) < .16;
+    const back = turned(pitch - pitchLevel), upright = Math.abs(off) < .1 && Math.abs(back) < .16;
     if (paused) {
       /* A touch stops it until the phone is level again, or until this turns out to be how it is held now. */
       paused += passed;
       if (upright) paused = 0; else if (paused > 5) { level = lean; pitchLevel = pitch; paused = 0; }
       return;
     }
-    const sideways = Math.abs(off) > (tilted ? .1 : .17), way = sideways ? Math.sign(off) : Math.abs(down) > (tilted ? .16 : .26) ? Math.sign(down) : 0, along = clamp((way * down - .2) / .5, 0, 1);
+    const sideways = Math.abs(off) > (tilted ? .1 : .17), way = sideways ? Math.sign(off) : Math.abs(back) > (tilted ? .16 : .26) ? Math.sign(back) : 0, along = clamp((way * back - .2) / .5, 0, 1);
     if (!way || tilted * way < 0 || reduced.matches || !enabled || signedOut || held || !atTop() || dial.classList.contains("turning") || document.querySelector("dialog[open]")) { tilted = 0; return; }
     tilted += way * passed;
     const time = Math.abs(tilted) - .4, heading = pos === null ? dayNo(clock().date) : aim;
