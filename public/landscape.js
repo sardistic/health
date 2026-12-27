@@ -753,7 +753,7 @@ export function initLandscape({ onView = () => {} }) {
   const dayText = (date, extra) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", month: "short", day: "numeric", ...(date.slice(0, 4) === dateOf(present()).slice(0, 4) ? {} : { year: "numeric" }), ...extra });
   let dialKey = "", settle = 0, turning = 0, startAsked = false;
   function showDial() {
-    const now = present(), today = dateOf(now), { date, hour } = scene, key = [date, Math.floor(hour * 12), today, scene.away, Math.floor(now / 300000), first, signedOut, scene.full].join();
+    const now = present(), today = dateOf(now), { date, hour } = scene, key = [date, Math.floor(hour * 12), today, scene.away, Math.floor(now / 300000), first, signedOut, scene.full, lean !== null].join();
     dialText.textContent = `${dayText(date, { weekday: "short" })}${scene.full ? "" : `, ${clockText(hour)}`}`;
     dial.setAttribute("aria-valuenow", Math.floor(hour * 60)); dial.setAttribute("aria-valuetext", dialText.textContent);
     if (key === dialKey) return;
@@ -764,7 +764,7 @@ export function initLandscape({ onView = () => {} }) {
     if (document.activeElement !== dialDate) dialDate.value = date;
     const before = shiftDate(date, -1);
     dayCue.hidden = signedOut || Boolean(first) && date <= first;
-    dayCue.textContent = `${coarse.matches ? "Pull down" : "Scroll up"} for ${dayText(before, { weekday: "short" })}`; dayCue.setAttribute("aria-label", `Go back to ${dayText(before, { weekday: "long" })}`);
+    dayCue.textContent = `${lean !== null ? "Tilt or pull down" : coarse.matches ? "Pull down" : "Scroll up"} for ${dayText(before, { weekday: "short" }).replaceAll(" ", "\u00a0")}`; dayCue.setAttribute("aria-label", `Go back to ${dayText(before, { weekday: "long" })}`);
     dayTitle.textContent = dayText(date, { weekday: "long", month: "long" });
     dialNow.hidden = !scene.away; dialNext.disabled = date >= today; dialBack.disabled = Boolean(first) && date <= first;
   }
@@ -840,7 +840,7 @@ export function initLandscape({ onView = () => {} }) {
     const passed = clamp((time - stepped) / 1000, 0, .05), resting = !held && performance.now() - pushed > 220; stepped = time;
     if (resting && origin !== aim) { aim = origin = landing(); const date = dateNo(aim); want(date); wantRanges(date); }
     if (reduced.matches) pos = resting ? aim : pos;
-    else { speed = clamp(speed + (12 * (aim - pos) - 6.6 * speed) * passed, -2.2, 2.2); pos += speed * passed; }
+    else { speed = clamp(speed + (12 * (aim - pos) - 6.6 * speed) * passed, -2.9, 2.9); pos += speed * passed; }
     const date = dateNo(Math.round(pos));
     if (date !== clock().date) {
       const { hour } = clock();
@@ -855,29 +855,54 @@ export function initLandscape({ onView = () => {} }) {
     clearTimeout(titled); titled = setTimeout(() => { if (pos === null) dayTitle.classList.remove("shown"); }, 700);
   }
 
-  /* ---- Tilting a phone steers ---- */
+  /* ---- Tilting a phone travels and steers: left to earlier days, right toward today, top edge down for speed ---- */
 
-  let steer = 0, lean = null, level = 0, leaned = 0, painted = 0;
+  let steer = 0, lean = null, level = 0, leaned = 0, painted = 0, tilted = 0, paused = 0, pitch = 0, pitchLevel = 0;
   const tiltCue = document.querySelector("#tiltCue");
   /* How far the screen's right edge hangs down, from gravity, so it holds for a phone kept upright or on its side. */
   function onTilt({ beta, gamma }) {
     if (beta === null || gamma === null) return;
     const b = beta * Math.PI / 180, g = gamma * Math.PI / 180, across = Math.cos(b) * Math.sin(g), along = Math.sin(b);
     const angle = screen.orientation?.angle ?? ((window.orientation || 0) + 360) % 360, next = { 0: across, 90: along, 180: -across, 270: -along }[angle] ?? across;
-    if (lean === null) level = next;
+    /* How far the screen leans back from flat, measured toward its own top edge. */
+    const rise = { 0: along, 90: -across, 180: -along, 270: across }[angle] ?? along, starting = lean === null;
+    pitch = Math.atan2(rise, Math.cos(b) * Math.cos(g));
+    if (starting) { level = next; pitchLevel = pitch; }
     lean = next;
+    if (starting) refresh();
   }
+  const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
   function leanOn(time) {
     const passed = clamp((time - leaned) / 1000, 0, .1); leaned = time;
     if (lean === null) return;
-    /* Level becomes however the phone is being held, a few seconds after it settles. */
-    level += (lean - level) * (1 - Math.exp(-passed / 6));
+    /* Level follows small changes in how the phone is held, but not a lean that is being held on purpose. */
+    if (Math.abs(lean - level) < .1) level += (lean - level) * (1 - Math.exp(-passed / 6));
+    if (Math.abs(turned(pitch - pitchLevel)) < .16 || turned(pitch - pitchLevel) > 0) pitchLevel += turned(pitch - pitchLevel) * (1 - Math.exp(-passed / 6));
     const off = lean - level, still = reduced.matches || !enabled || scrollY > stage.clientHeight * .3;
     const wanted = still ? 0 : Math.sign(off) * clamp((Math.abs(off) - .03) / .3, 0, 1);
     steer += (wanted - steer) * (1 - Math.exp(-passed * 4));
     /* Repaint only once the furthest range would move by a whole pixel. */
     const step = Math.round(steer * W * .06);
     if (step !== painted) { painted = step; dirty = true; }
+    passively(off, passed);
+  }
+  /* Held past about ten degrees, the days go by on their own: slowly at first, faster the longer it is held.
+     Sideways chooses the way; dropping the top edge speeds it up, and alone heads into the ranges, to earlier days. */
+  function passively(off, passed) {
+    const down = turned(pitchLevel - pitch), dive = clamp((down - .2) / .5, 0, 1), upright = Math.abs(off) < .1 && down < .16;
+    if (paused) {
+      /* A touch stops it until the phone is level again, or until this turns out to be how it is held now. */
+      paused += passed;
+      if (upright) paused = 0; else if (paused > 5) { level = lean; pitchLevel = pitch; paused = 0; }
+      return;
+    }
+    const sideways = Math.abs(off) > (tilted ? .1 : .17), way = sideways ? Math.sign(off) : down > (tilted ? .16 : .24) ? -1 : 0;
+    if (!way || tilted * way < 0 || reduced.matches || !enabled || signedOut || held || !atTop() || dial.classList.contains("turning") || document.querySelector("dialog[open]")) { tilted = 0; return; }
+    tilted += way * passed;
+    const time = Math.abs(tilted) - .4, heading = pos === null ? dayNo(clock().date) : aim;
+    if (time <= 0 || (way < 0 ? heading <= earliest() : heading >= today())) return;
+    /* Under three days a second at most, so nothing flashes. */
+    travel(way * Math.min(1.5, .2 + .06 * time + .02 * time * time) * (1 + dive * .85) * passed);
   }
   const watchTilt = () => { tiltCue.hidden = true; addEventListener("deviceorientation", onTilt, { passive: true }); };
   function offerTilt() {
@@ -900,6 +925,7 @@ export function initLandscape({ onView = () => {} }) {
     event.preventDefault();
     travel(clamp(pixels, -240, 240) / 420);
   }
+  addEventListener("touchstart", () => { if (tilted) { tilted = 0; paused = .001; } }, { passive: true });
   function onTouchStart(event) {
     touch = event.touches.length === 1 && atTop() && !busy(event) && !event.target.closest(".sundial") ? { x: event.touches[0].clientX, y: event.touches[0].clientY, going: false } : null;
   }

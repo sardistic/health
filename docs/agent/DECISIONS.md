@@ -108,8 +108,10 @@
 - Jersey 10 (OFL, self-hosted) for labels, headings and numbers; Archivo for sentences. Pixelify Sans was rejected because its 5 reads as S and its 7 as 1.
 - Workouts are a forest on the ridge instead of a pine on the summit. The treeline follows workout minutes over the last 30 days (full at 640, about 150 a week) and climbs higher at the hours of that day's workouts. In the graph, pines still mean workout minutes per day.
 
-## 2026-12-26 — Tilting a phone steers
+## 2026-12-26 — Tilting a phone travels and steers
 
-- Leaning a phone left or right drifts the far ranges, and while crossing between days it slides the passing ridge to one side and brings the next in from the other. It never changes the day, and the front ridge stays put at rest because its position is its hour.
-- Level is however the phone has been held for the last few seconds. Touch devices only; off with reduced motion, with the landscape off, and further down the page.
-- iPhones require a tap before sharing motion, so they show a "Tilt to steer" button until answered. Readings stay in the browser.
+- Holding a lean of about ten degrees moves through the days on its own: left to earlier days, right toward today. It starts slowly and speeds up the longer it is held. Dropping the top edge speeds it up, and alone heads to earlier days. It never passes three days a second, so nothing flashes.
+- Levelling the phone lands on a whole day. Touching the screen stops it until the phone is level again, or after five seconds accepts the new angle as level.
+- Leaning also drifts the far ranges and slides a passing ridge to one side. The front ridge stays put at rest because its position is its hour.
+- Only at the top of the page, on touch devices; off with reduced motion, with the landscape off, and with a dialog open.
+- iPhones require a tap before sharing motion, so they show a "Tilt to travel" button until answered. Readings stay in the browser.
