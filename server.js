@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demoDashboard, demoHeartHistory, demoHistory, demoInsights, fetchDashboard, fetchHeartRateWindow, fetchHistory, fetchInsights, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "./lib/health.js";
+import { demoMoment, demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, parseMoment } from "./lib/timeline.js";
 import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -22,6 +23,10 @@ let lastAuthIssue = null;
 let lastAuthEvent = "not_started";
 let ownerSession = null;
 const publicCaches = new Map();
+const REAUTH_RETRY_MS = 5 * 60000;
+const PUBLIC_CACHE_LIMIT = 400;
+const PUBLIC_MOMENTS_PER_MINUTE = 60;
+let momentWindow = { startedAt: 0, count: 0 };
 
 async function loadEnv(path) {
   try {
@@ -55,12 +60,31 @@ async function persistOwnerSession(session) {
   await saveSession(ownerSessionPath, persistentSession(session), sessionEncryptionKey);
 }
 
+// Visitors choose which day to load, so the cache needs an upper bound.
+function trimPublicCaches() {
+  for (const [name, entry] of publicCaches) {
+    if (publicCaches.size <= PUBLIC_CACHE_LIMIT) return;
+    if (!entry.promise) publicCaches.delete(name);
+  }
+}
+
+// Each uncached day costs over a dozen Google calls; protect the owner's quota.
+function takeMomentSlot() {
+  if (Date.now() - momentWindow.startedAt > 60000) momentWindow = { startedAt: Date.now(), count: 0 };
+  momentWindow.count += 1;
+  if (momentWindow.count <= PUBLIC_MOMENTS_PER_MINUTE) return;
+  const error = new Error("Too many days requested at once. Try again in a minute.");
+  error.status = 429;
+  throw error;
+}
+
 async function cachedPublicData(cacheName, maxAge, fetcher) {
   const current = publicCaches.get(cacheName);
   if (current?.value && current.expiresAt > Date.now()) return current.value;
   if (current?.promise) return current.promise;
   const promise = fetcher().then(value => {
     publicCaches.set(cacheName, { value, expiresAt: Date.now() + maxAge });
+    trimPublicCaches();
     return value;
   }).finally(() => {
     if (publicCaches.get(cacheName)?.promise) publicCaches.delete(cacheName);
@@ -91,7 +115,10 @@ async function refreshTokens(session) {
     body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, refresh_token: session.refreshToken, grant_type: "refresh_token" })
   });
   const result = await response.json();
-  if (!response.ok) return false;
+  if (!response.ok) {
+    if (result.error === "invalid_grant") session.rejectedAt = Date.now();
+    return false;
+  }
   session.accessToken = result.access_token;
   if (result.refresh_token) session.refreshToken = result.refresh_token;
   session.expiresAt = Date.now() + result.expires_in * 1000;
@@ -99,10 +126,67 @@ async function refreshTokens(session) {
   return true;
 }
 
+// Google can revoke a token before its recorded expiry. Hold off for a few minutes
+// after a rejection, then try again in case it was temporary.
+function authRejected(session) {
+  return Boolean(session?.rejectedAt && Date.now() - session.rejectedAt < REAUTH_RETRY_MS);
+}
+
+function tokenRejected(data) {
+  return Boolean(data?.unavailable?.some(item => item.status === 401))
+    && Object.values(data.series || {}).every(items => !items.length);
+}
+
+async function fetchWithSession(session, fetcher) {
+  const attempt = async () => {
+    try {
+      const data = await fetcher(session.accessToken);
+      return tokenRejected(data) ? { rejected: true } : { data };
+    } catch (error) {
+      if (error.status === 401) return { rejected: true };
+      throw error;
+    }
+  };
+  let result = await attempt();
+  if (result.rejected && await refreshTokens(session)) result = await attempt();
+  if (!result.rejected) {
+    session.rejectedAt = null;
+    return result.data;
+  }
+  session.rejectedAt = Date.now();
+  const error = new Error("Google sign-in has expired. Connect Google again to resume syncing.");
+  error.status = 503;
+  error.needsConnection = true;
+  throw error;
+}
+
 async function readySession(session) {
-  if (!session) return null;
+  if (!session || authRejected(session)) return null;
   if (session.expiresAt < Date.now() + 60000 && !(await refreshTokens(session))) return null;
   return session;
+}
+
+async function resolveSession(req) {
+  const id = cookies(req).health_session;
+  const viewer = await readySession(sessions.get(id));
+  if (!viewer) sessions.delete(id);
+  return viewer || await readySession(ownerSession);
+}
+
+function loadTimeline(session, metric) {
+  const load = () => fetchWithSession(session, token => fetchTimeline(token, metric, other => loadTimeline(session, other)));
+  return session === ownerSession ? cachedPublicData(`timeline:${metric}`, 30 * 60000, load) : load();
+}
+
+function loadMoment(session, moment) {
+  const load = () => fetchWithSession(session, token => fetchMoment(token, moment));
+  if (session !== ownerSession) return load();
+  // Recent days still change as the tracker syncs; older ones rarely do.
+  const maxAge = Date.now() - moment.end < 2 * 86400000 ? 60000 : 60 * 60000;
+  return cachedPublicData(`moment:${moment.date}:${moment.start}:${moment.end}`, maxAge, async () => {
+    takeMomentSlot();
+    return load();
+  });
 }
 
 async function handleAuth(req, res, url) {
@@ -218,7 +302,8 @@ const server = http.createServer(async (req, res) => {
         configured: oauthReady(),
         mode: dataSession ? "live" : publicDashboardEnabled ? "setup" : "demo",
         publicDashboard: publicDashboardEnabled,
-        publicOwnerConnected: Boolean(ownerSession),
+        publicOwnerConnected: Boolean(ownerSession) && !authRejected(ownerSession),
+        needsConnection: publicDashboardEnabled && (!dataSession || authRejected(dataSession)),
         viewerAuthenticated: Boolean(session),
         authIssue: lastAuthIssue,
         authEvent: lastAuthEvent,
@@ -231,11 +316,11 @@ const server = http.createServer(async (req, res) => {
       let session = await readySession(viewerSession);
       if (!session && viewerSession) sessions.delete(cookies(req).health_session);
       if (!session) session = await readySession(ownerSession);
-      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health data is waiting for its owner to connect." });
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health data is waiting for its owner to connect.", needsConnection: true });
       if (!session) return sendJson(res, 200, demoDashboard());
       const data = session === ownerSession
-        ? await cachedPublicData("dashboard", 60000, () => fetchDashboard(session.accessToken))
-        : await fetchDashboard(session.accessToken);
+        ? await cachedPublicData("dashboard", 60000, () => fetchWithSession(session, token => fetchDashboard(token)))
+        : await fetchWithSession(session, token => fetchDashboard(token));
       const { identity: _identity, ...safeData } = data;
       return sendJson(res, 200, { ...safeData, publicDashboard: session === ownerSession, viewerAuthenticated: Boolean(viewerSession) });
     }
@@ -244,10 +329,10 @@ const server = http.createServer(async (req, res) => {
       let session = await readySession(viewerSession);
       if (!session && viewerSession) sessions.delete(cookies(req).health_session);
       if (!session) session = await readySession(ownerSession);
-      if (!session) return sendJson(res, 401, { error: "Public heart rate is waiting for its owner to connect." });
+      if (!session) return sendJson(res, 401, { error: "Public heart rate is waiting for its owner to connect.", needsConnection: true });
       const heart = session === ownerSession
-        ? await cachedPublicData("heart", 10000, () => fetchRecentHeartRate(session.accessToken))
-        : await fetchRecentHeartRate(session.accessToken);
+        ? await cachedPublicData("heart", 10000, () => fetchWithSession(session, token => fetchRecentHeartRate(token)))
+        : await fetchWithSession(session, token => fetchRecentHeartRate(token));
       return sendJson(res, 200, { heart, generatedAt: new Date().toISOString(), publicDashboard: session === ownerSession });
     }
     if (url.pathname === "/api/heart-history") {
@@ -257,12 +342,12 @@ const server = http.createServer(async (req, res) => {
       let session = await readySession(viewerSession);
       if (!session && viewerSession) sessions.delete(cookies(req).health_session);
       if (!session) session = await readySession(ownerSession);
-      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public heart-rate history is waiting for its owner to connect." });
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public heart-rate history is waiting for its owner to connect.", needsConnection: true });
       const heart = !session
         ? demoHeartHistory(range)
         : session === ownerSession
-          ? await cachedPublicData(`heart-history:${range}`, cacheMs, () => fetchHeartRateWindow(session.accessToken, range))
-          : await fetchHeartRateWindow(session.accessToken, range);
+          ? await cachedPublicData(`heart-history:${range}`, cacheMs, () => fetchWithSession(session, token => fetchHeartRateWindow(token, range)))
+          : await fetchWithSession(session, token => fetchHeartRateWindow(token, range));
       return sendJson(res, 200, {
         mode: session ? "live" : "demo",
         range,
@@ -278,11 +363,11 @@ const server = http.createServer(async (req, res) => {
       let session = await readySession(viewerSession);
       if (!session && viewerSession) sessions.delete(cookies(req).health_session);
       if (!session) session = await readySession(ownerSession);
-      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health history is waiting for its owner to connect." });
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health history is waiting for its owner to connect.", needsConnection: true });
       if (!session) return sendJson(res, 200, demoHistory(days));
       const data = session === ownerSession
-        ? await cachedPublicData(`history:${days}`, 5 * 60000, () => fetchHistory(session.accessToken, days))
-        : await fetchHistory(session.accessToken, days);
+        ? await cachedPublicData(`history:${days}`, 5 * 60000, () => fetchWithSession(session, token => fetchHistory(token, days)))
+        : await fetchWithSession(session, token => fetchHistory(token, days));
       return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
     }
     if (url.pathname === "/api/insights") {
@@ -291,17 +376,26 @@ const server = http.createServer(async (req, res) => {
       let session = await readySession(viewerSession);
       if (!session && viewerSession) sessions.delete(cookies(req).health_session);
       if (!session) session = await readySession(ownerSession);
-      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health insights are waiting for its owner to connect." });
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Public health insights are waiting for its owner to connect.", needsConnection: true });
       if (!session) return sendJson(res, 200, demoInsights(days));
       const data = session === ownerSession
-        ? await cachedPublicData(`insights:${days}`, 5 * 60000, () => fetchInsights(session.accessToken, days))
-        : await fetchInsights(session.accessToken, days);
+        ? await cachedPublicData(`insights:${days}`, 5 * 60000, () => fetchWithSession(session, token => fetchInsights(token, days)))
+        : await fetchWithSession(session, token => fetchInsights(token, days));
       return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
+    }
+    if (url.pathname === "/api/timeline" || url.pathname === "/api/moment") {
+      const metric = url.searchParams.get("metric") || "";
+      const moment = url.pathname === "/api/moment" ? parseMoment(url.searchParams) : null;
+      if (url.pathname === "/api/moment" ? !moment : !isTimelineMetric(metric)) return sendJson(res, 400, { error: "Unknown metric or date." });
+      const session = await resolveSession(req);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Health history is waiting for its owner to connect.", needsConnection: true });
+      if (!session) return sendJson(res, 200, moment ? demoMoment(moment) : demoTimeline(metric));
+      return sendJson(res, 200, await (moment ? loadMoment(session, moment) : loadTimeline(session, metric)));
     }
     return await serveStatic(res, url.pathname);
   } catch (error) {
     console.error(error);
-    sendJson(res, error.status || 500, { error: error.message || "Unexpected server error" });
+    sendJson(res, error.status || 500, { error: error.message || "Unexpected server error", ...(error.needsConnection ? { needsConnection: true } : {}) });
   }
 });
 

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/ambient.css">
   <link rel="stylesheet" href="/history.css?v=3">
   <link rel="stylesheet" href="/insights.css?v=4">
+  <link rel="stylesheet" href="/timeline.css?v=1">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
@@ -88,6 +89,44 @@
       </article>
     </section>
 
+    <section class="signal-section timeline-section" id="timelineSection" aria-labelledby="timelineTitle">
+      <div class="signal-heading">
+        <div><p class="eyebrow">FULL HISTORY</p><h2 id="timelineTitle">Timeline</h2></div>
+        <p id="timelineStatus" role="status">Loading history…</p>
+      </div>
+      <div class="timeline-controls">
+        <select id="timelineMetric" aria-label="Metric"></select>
+        <div class="segmented" role="group" aria-label="Visible range"><button type="button" data-timeline-span="1M">1M</button><button type="button" data-timeline-span="3M">3M</button><button type="button" data-timeline-span="1Y">1Y</button><button type="button" data-timeline-span="All">All</button></div>
+        <button class="timeline-step" id="timelineEarlier" type="button" aria-label="Show earlier period">←</button>
+        <button class="timeline-step" id="timelineLater" type="button" aria-label="Show later period">→</button>
+      </div>
+      <div class="timeline-chart" id="timelineChart" tabindex="0" role="group" aria-label="Timeline chart"></div>
+      <div class="timeline-overview" id="timelineOverview" aria-hidden="true"></div>
+      <p class="timeline-range"><span id="timelineFirst"></span><strong id="timelineSpan"></strong><span id="timelineScale"></span></p>
+      <details class="timeline-table" id="timelineTable"><summary>Show visible days as a table</summary><div><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="timelineRows"></tbody></table></div></details>
+      <div class="timeline-day" id="timelineDay">
+        <div class="timeline-day-head">
+          <h3 id="timelineDayTitle">Select a day</h3>
+          <div class="timeline-day-nav">
+          <button class="timeline-step" id="timelinePrevious" type="button" aria-label="Previous day">←</button>
+          <input type="date" id="timelineDate" aria-label="Jump to date">
+          <button class="timeline-step" id="timelineNext" type="button" aria-label="Next day">→</button>
+          <button class="timeline-step" id="timelineLatest" type="button">Latest</button>
+          </div>
+        </div>
+        <p class="timeline-note" id="timelineDayStatus" role="status"></p>
+        <div class="timeline-day-body">
+          <dl class="timeline-facts" id="timelineFacts"></dl>
+          <p class="timeline-note" id="timelineEvents"></p>
+          <h4>Heart rate, 5-minute average and range</h4>
+          <div id="timelineHeart"></div>
+          <h4>Steps per hour</h4>
+          <div id="timelineSteps"></div>
+        </div>
+      </div>
+      <div class="timeline-tip" id="timelineTip" hidden></div>
+    </section>
+
     <section class="signal-section" aria-labelledby="signalTitle">
       <div class="signal-heading">
         <div><p class="eyebrow">90 DAY SIGNAL ATLAS</p><h2 id="signalTitle">Everything your body shares</h2></div>
@@ -153,6 +192,6 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="/windscape.js?v=5"></script>
   <script src="/theme-cycle.js"></script>
-  <script type="module" src="/app.js?v=13"></script>
+  <script type="module" src="/app.js?v=14"></script>
 </body>
 </html>

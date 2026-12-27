@@ -35,3 +35,17 @@
 - Label any pair backed by fewer than eight observations "Tentative" and say so in its summary, rather than calling a high coefficient on five or six points "Strong". Early accounts have only days of device history, so an unqualified strength label would overstate the evidence.
 - Keep total energy only for days on which some device actually recorded something. Google Health derives total calories from basal metabolic rate whenever a day has no device data, so the series otherwise runs back before the tracker was owned - roughly 1,837 kcal drifting about +0.06/day - and presents profile arithmetic as measured history. Every other metric already self-limits to real readings.
 - Show a short-term trend on each atlas card by comparing the most recent readings against the equal-length period before them, using absolute change for baseline-relative signals where a percentage would be meaningless.
+
+## 2026-12-26 — Recover from rejected Google tokens
+
+- Treat Google's 401 as authoritative even when the stored access token has not reached its recorded expiry: refresh once and retry, and if that also fails, answer `needsConnection` instead of an empty live dashboard. Never cache a rejected response.
+- Offer "Connect Google" whenever `needsConnection` is set, including to signed-out visitors, because the owner has no session at that point. The stable-subject check still prevents another account from claiming the public feed.
+- Hold off for five minutes after a rejection, then try the stored grant again, so a temporary Google fault does not require a new sign-in.
+
+## 2026-12-26 — Full-history timeline
+
+- Load one metric's entire daily history at a time through `/api/timeline`, and a single day's detail through `/api/moment`, so neither the dashboard nor the atlas waits on years of data.
+- Find the start of history by walking back a year at a time and stopping after two empty years (never before 2014). Heart rate, active minutes, and total energy accept only 14-day requests, so begin those at the first day with steps, resting heart rate, or sleep.
+- The browser sends midnight-to-midnight bounds because only it knows the viewer's time zone. The server validates them and limits uncached public lookups to 60 per minute to protect the owner's Google quota.
+- Cache timelines for 30 minutes, settled days for an hour, and the last two days for a minute, with a 400-entry ceiling.
+- Follow the existing public-dashboard rule: with `PUBLIC_DASHBOARD=true`, visitors can browse the full history and any day's 5-minute heart rate, sleep times, and exercises.

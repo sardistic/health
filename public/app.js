@@ -1,3 +1,5 @@
+import { initTimeline } from "/timeline.js?v=1";
+
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const BACKGROUND_STORAGE_KEY = "health:animated-background";
@@ -364,7 +366,7 @@ async function connectBluetooth() {
     toast(`Connected to ${device.name || "heart-rate sensor"}.`);
   } catch (error) {
     setBluetoothState(false);
-    if (error.name === "NotFoundError") toast("No device selected. Enable Share Heart Rate in Google Health, then try again.");
+    if (error.name === "NotFoundError") toast("No Bluetooth device selected. To pair one, turn on Share Heart Rate in the Google Health phone app.");
     else toast(`Bluetooth connection failed: ${error.message}`);
   } finally {
     button.disabled = false;
@@ -678,11 +680,21 @@ function openHistory(metric) {
   loadHistory();
 }
 
+function showConnectionNeeded() {
+  const button = $("#connectButton");
+  button.textContent = "Connect Google";
+  button.href = "/auth/login";
+  button.removeAttribute("aria-disabled");
+  if (heartMode !== "bluetooth") $("#syncText").textContent = "Google sign-in needed";
+  if (!dashboard) $("#readinessLabel").textContent = "Waiting for data";
+}
+
 async function loadDashboard() {
   $("#refreshButton").classList.add("spinning");
   try {
     const response = await fetch("/api/dashboard");
     const data = await response.json();
+    if (data.needsConnection) showConnectionNeeded();
     if (!response.ok) throw new Error(data.error || "Could not load health data");
     render(data);
   } catch (error) { toast(error.message); }
@@ -695,6 +707,7 @@ async function loadHeartRate() {
   try {
     const response = await fetch("/api/heart-rate");
     const data = await response.json();
+    if (data.needsConnection) showConnectionNeeded();
     if (!response.ok) throw new Error(data.error || "Could not refresh heart rate");
     cloudHeartCheckedAt = data.generatedAt;
     dashboard.series.heart = data.heart;
@@ -741,6 +754,7 @@ $("#historyDialog").addEventListener("close", () => clearTimeout(historyRefreshT
 $("#refreshButton").addEventListener("click", async () => {
   historyCache.clear();
   insightsCache.clear();
+  timeline.refresh();
   await loadDashboard();
   await loadHeartRate();
   await loadInsights().catch(() => {});
@@ -761,6 +775,8 @@ $("#signalGrid").addEventListener("keydown", event => {
   event.preventDefault();
   openHistory(card.dataset.detail);
 });
+
+const timeline = initTimeline({ specs: historySpecs, onDisconnected: showConnectionNeeded });
 
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add your Google OAuth credentials to .env, then restart the app.");
