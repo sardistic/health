@@ -1,5 +1,5 @@
 .timeline-section { position: relative; margin-bottom: 16px; }
-.timeline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; }
+.timeline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 18px 0 0; }
 .timeline-controls .segmented button { cursor: pointer; }
 .timeline-section select,
 .timeline-section input[type="date"],
@@ -18,7 +18,7 @@
 .timeline-step:hover:not(:disabled) { border-color: var(--green); }
 .timeline-step:disabled { opacity: .35; cursor: default; }
 .timeline-section :is(select, input, button, summary, .timeline-chart):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.timeline-chart { min-height: 270px; position: relative; cursor: crosshair; touch-action: pan-y; user-select: none; border-radius: 0; transition: opacity .15s; }
+.timeline-chart { min-height: 318px; position: relative; cursor: crosshair; touch-action: pan-y; user-select: none; border-radius: 0; transition: opacity .15s; }
 .timeline-chart.dragging { cursor: grabbing; }
 .timeline-chart.loading, .timeline-day.loading .timeline-day-body { opacity: .45; }
 .timeline-section svg { display: block; }
@@ -29,9 +29,9 @@
 .timeline-section .line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .timeline-section .band { fill: var(--green); opacity: .16; }
 .timeline-section .cross { stroke: rgb(255 255 255 / .55); }
-.timeline-section .picked { fill: rgb(255 255 255 / .2); }
+.timeline-section .picked { fill: rgb(255 255 255 / .13); }
 .timeline-section .asleep { fill: rgb(196 181 253 / .13); }
-.timeline-overview { height: 56px; margin-top: 12px; border-radius: 0; background: rgb(3 8 7 / .35); touch-action: none; user-select: none; overflow: hidden; }
+.timeline-overview { height: 56px; margin-top: 12px; border-radius: 0; touch-action: none; user-select: none; overflow: hidden; }
 .timeline-overview .line { stroke-width: 1.2; }
 .timeline-overview .dot { r: 1.5px; }
 .timeline-overview .shade { fill: rgb(5 10 9 / .68); }
@@ -64,3 +64,26 @@
 .timeline-table td:last-child { color: var(--ink); }
 @media (max-width: 620px) { .timeline-range { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .timeline-chart, .timeline-day-body { transition: none; } }
+
+/* Artwork behind the axes; the plain view hides it. */
+.timeline-chart, #timelineHeart, #timelineSteps { position: relative; }
+.graph-art { position: absolute; top: 0; left: 0; display: none; image-rendering: pixelated; }
+.drawn > .graph-art { display: block; }
+.graph-front { position: relative; }
+.metric-picker { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.metric-picker button { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 10px; border: 1px solid #6f8377; background: rgb(9 15 13 / .8); color: #f1f5ef; font: 500 15px Archivo, sans-serif; cursor: pointer; }
+.metric-picker button[aria-pressed="true"], .metric-picker select.active { border-color: #e8eee9; background: #e8eee9; color: #0b110e; }
+.metric-picker canvas { image-rendering: pixelated; }
+@media (hover: hover) { .metric-picker button:hover { border-color: #e8eee9; } }
+.graph-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 8px; }
+.timeline-readout { display: grid; grid-template-columns: auto 1fr; align-items: end; column-gap: 22px; min-height: 58px; }
+.timeline-readout strong { display: block; grid-row: 1 / 3; font: 600 clamp(40px, 4.6vw, 58px)/1 Archivo, sans-serif; font-stretch: 112%; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.timeline-readout p { margin: 0; font-size: 16px; line-height: 1.4; color: #f1f5ef; text-shadow: inherit; }
+.timeline-readout p + p { color: var(--muted); }
+.timeline-overview .shade { fill: rgb(5 10 9 / .55); }
+@media (max-width: 700px) {
+  .metric-picker { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
+  .metric-picker > * { flex: none; }
+  .timeline-readout { display: block; }
+  .timeline-readout p { margin-top: 6px; }
+}

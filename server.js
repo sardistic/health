@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demoDashboard, demoHeartHistory, demoHistory, demoInsights, fetchDashboard, fetchHeartRateWindow, fetchHistory, fetchInsights, fetchRecentHeartRate, HEALTH_SCOPES, normalizeHeartRange, normalizeHistoryDays } from "./lib/health.js";
-import { demoMoment, demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, parseMoment } from "./lib/timeline.js";
+import { RIDGE_DAYS, demoMoment, demoRidges, demoTimeline, fetchMoment, fetchRidges, fetchTimeline, isTimelineMetric, parseMoment, parseRidgeBlock } from "./lib/timeline.js";
 import { loadSession, saveSession } from "./lib/session-store.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -184,6 +184,16 @@ function loadMoment(session, moment) {
   // Recent days still change as the tracker syncs; older ones rarely do.
   const maxAge = Date.now() - moment.end < 2 * 86400000 ? 60000 : 60 * 60000;
   return cachedPublicData(`moment:${moment.date}:${moment.start}:${moment.end}`, maxAge, async () => {
+    takeMomentSlot();
+    return load();
+  });
+}
+
+function loadRidges(session, block) {
+  const load = () => fetchWithSession(session, token => fetchRidges(token, block));
+  if (session !== ownerSession) return load();
+  const settled = Date.now() - (block + 1) * RIDGE_DAYS * 86400000 > 2 * 86400000;
+  return cachedPublicData(`ridges:${block}`, settled ? 24 * 3600000 : 10 * 60000, async () => {
     takeMomentSlot();
     return load();
   });
@@ -390,6 +400,13 @@ const server = http.createServer(async (req, res) => {
         ? await cachedPublicData(`insights:${days}`, 5 * 60000, () => fetchWithSession(session, token => fetchInsights(token, days)))
         : await fetchWithSession(session, token => fetchInsights(token, days));
       return sendJson(res, 200, { ...data, publicDashboard: session === ownerSession });
+    }
+    if (url.pathname === "/api/ridges") {
+      const block = parseRidgeBlock(url.searchParams);
+      if (block === null) return sendJson(res, 400, { error: "Unknown block of days." });
+      const session = await resolveSession(req);
+      if (!session && publicDashboardEnabled) return sendJson(res, 503, { error: "Health history is waiting for its owner to connect.", needsConnection: true });
+      return sendJson(res, 200, session ? await loadRidges(session, block) : demoRidges(block));
     }
     if (url.pathname === "/api/timeline" || url.pathname === "/api/moment") {
       const metric = url.searchParams.get("metric") || "";

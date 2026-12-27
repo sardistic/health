@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, parseMoment } from "../lib/timeline.js";
+import { demoRidges, demoTimeline, fetchMoment, fetchTimeline, isTimelineMetric, parseMoment, parseRidgeBlock, workoutDays } from "../lib/timeline.js";
 import { mergeSleep } from "../lib/health.js";
 
 const civil = date => { const [year, month, day] = date.split("-").map(Number); return { date: { year, month, day } }; };
@@ -91,4 +91,19 @@ test("demo timelines cover known metrics only", () => {
   assert.ok(demoTimeline("steps").items.length > 800);
   assert.ok(isTimelineMetric("heart"));
   assert.equal(isTimelineMetric("constructor"), false);
+});
+
+test("ridge blocks are whole 14-day stretches that have begun", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z"), current = Math.floor(now / (14 * 86400000));
+  assert.equal(parseRidgeBlock(new URLSearchParams({ block: String(current) }), now), current);
+  for (const block of [String(current + 1), "0", "-1", "1.5", "x", ""]) assert.equal(parseRidgeBlock(new URLSearchParams({ block }), now), null);
+  const { values, step } = demoRidges(1400);
+  assert.equal(values.length * step, 14 * 86400000);
+  assert.ok(values.every(Number.isInteger));
+});
+
+test("workouts on one day become one entry naming each kind once", () => {
+  const exercise = (startTime, displayName, seconds) => ({ exercise: { displayName, activeDuration: `${seconds}s`, interval: { startTime, endTime: startTime, startUtcOffset: "-18000s" } } });
+  assert.deepEqual(workoutDays([exercise("2026-12-26T19:00:00Z", "Walk", 1200), exercise("2026-12-27T01:00:00Z", "Walk", 600), exercise("2026-12-26T14:00:00Z", "Golf", 3600), exercise("2026-12-24T14:00:00Z", "Bike", 1800)]),
+    [{ date: "2026-12-24", value: 30, note: "Bike" }, { date: "2026-12-26", value: 90, note: "Golf, Walk" }]);
 });

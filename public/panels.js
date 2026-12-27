@@ -4,7 +4,7 @@ const $ = selector => document.querySelector(selector);
 const DAY = 86400000;
 const NAMES = { sleepDuration: "sleep", hrv: "HRV", restingHeart: "resting heart rate", respiratory: "breathing rate", spo2: "blood oxygen", temperature: "skin temperature", steps: "steps" };
 const STANDING = { above: "Above usual", below: "Below usual", usual: "Usual", pending: "So far today" };
-const CALENDAR_METRICS = ["steps", "sleepDuration", "restingHeart", "hrv", "activeMinutes"];
+const CALENDAR_METRICS = ["steps", "workouts", "sleepDuration", "restingHeart", "hrv", "activeMinutes"];
 
 const escape = text => String(text).replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
 const dateLabel = (date, options = { month: "short", day: "numeric" }) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", ...options });
@@ -63,10 +63,9 @@ export function initPanels({ specs, timeline }) {
     return series;
   }
 
-  // Where the latest reading, or the one on `date`, sits against the 30 days before it.
-  function status(key, date = null) {
-    const items = ((date ? seriesOn(date) : data?.series || {})[key] || []).filter(item => Number.isFinite(item.value) && (!date || item.date <= date));
-    if (date && items.at(-1)?.date !== date) return null;
+  // Where the latest reading sits against the 30 days before it.
+  function status(key) {
+    const items = (data?.series[key] || []).filter(item => Number.isFinite(item.value));
     const latest = items.at(-1);
     if (!latest) return null;
     const usual = usualRange(items, latest.date);
@@ -83,30 +82,6 @@ export function initPanels({ specs, timeline }) {
     $("#readinessLabel").textContent = result ? result.label : "Not enough data yet";
     $("#readinessReasons").innerHTML = result ? result.factors.map(factor => `<li><span>${escape(specs[factor.key].title)}</span><strong>${say(factor.key, factor.value)}</strong><small>${STANDING[factor.standing]} · ${usualText(factor.key, factor.usual)}</small><b title="Effect on readiness">${factor.effect > 0 ? "+" : factor.effect < 0 ? "−" : "±"}${Math.abs(factor.effect)}</b></li>`).join("") : "";
     $("#readinessBasis").textContent = result ? `Starts at 70, which means in line with the last 30 days.${result.date === today ? "" : ` Based on ${dateLabel(result.date)}; ${viewed ? "that day had too few readings" : "today hasn't synced yet"}.`}` : "Readiness needs a week of sleep and heart readings.";
-    const lead = result && [...result.factors].sort((left, right) => left.effect - right.effect)[0];
-    $("#recoveryMessage").textContent = !result ? "Recovery signals appear once there is a baseline to compare with."
-      : lead.effect < -2 ? `${specs[lead.key].title} ${viewed ? "held" : "is holding"} recovery back most: ${say(lead.key, lead.value)}, against a usual ${usualText(lead.key, lead.usual)}.`
-        : viewed ? "Nothing pulled recovery below normal." : "Nothing is pulling recovery below normal.";
-  }
-
-  function renderCards() {
-    for (const [key, chip, sub] of [["sleepDuration", "#sleepTrend", "#sleepSub"], ["steps", "#stepsTrend", "#stepsSub"]]) {
-      const current = status(key, viewed?.date);
-      $(chip).textContent = current?.label || "—";
-      if (!current) { if (viewed) $(sub).textContent = viewed.loading ? "Loading" : `Nothing recorded on ${dateLabel(viewed.date)}`; continue; }
-      if (key === "steps") $(sub).textContent = current.usual ? `Typical full day ${say(key, current.usual.median, false)} · goal 10,000` : "of 10,000 goal";
-      else {
-        const stretches = data.nights?.find(night => night.date === current.latest.date)?.sessions.length || 1;
-        const when = current.latest.date === localToday() ? "Last night" : dateLabel(current.latest.date);
-        $(sub).textContent = `${when}${stretches > 1 ? `, ${stretches} stretches` : ""}${current.usual ? ` · Usual ${current.range}` : ""}`;
-      }
-    }
-    for (const [name, key] of [["hrv", "hrv"], ["spo2", "spo2"], ["resp", "respiratory"]]) {
-      const current = status(key, viewed?.date);
-      if (!current) { if (viewed) { $(`#${name}Chart`).innerHTML = ""; $(`#${name}Usual`).textContent = "Not recorded"; } continue; }
-      $(`#${name}Chart`).innerHTML = rangeSpark((viewed ? seriesOn(viewed.date) : data.series)[key].filter(item => !viewed || item.date <= viewed.date).slice(-14).map(item => item.value), current.usual);
-      $(`#${name}Usual`).textContent = current.usual ? `${current.label} · ${usualText(key, current.usual)}` : current.range;
-    }
   }
 
   function renderRecap() {
@@ -160,9 +135,9 @@ export function initPanels({ specs, timeline }) {
       const y = top + index * row, text = dateLabel(night.date, width < 480 ? { month: "numeric", day: "numeric" } : { weekday: "short", month: "short", day: "numeric" });
       const detail = night.sessions.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(", ");
       const first = night.sessions[0][0], final = Math.max(...night.sessions.map(session => session[1]));
-      return `<g data-open-day="${night.date}" data-tip="${duration(night.minutes / 60)} asleep|${escape(`${text} · ${detail}`)}"><rect class="hit" x="0" y="${y}" width="${width}" height="${row}"/><text x="0" y="${y + 14}">${text}</text>${night.sessions.length > 1 ? `<line class="awake" x1="${x(first)}" x2="${x(final)}" y1="${y + row / 2}" y2="${y + row / 2}"/>` : ""}${night.sessions.map(([from, to]) => `<rect class="night" x="${x(from)}" y="${y + 4}" width="${Math.max(2, x(to) - x(from))}" height="${row - 8}"/>`).join("")}<text class="value" x="${width}" y="${y + 14}" text-anchor="end">${duration(night.minutes / 60)}</text></g>`;
+      return `<g data-open-day="${night.date}" data-tip="${duration(night.minutes / 60)} asleep|${escape(`${text} · ${detail}`)}"><rect class="hit" x="0" y="${y}" width="${width}" height="${row}"/><text x="0" y="${y + 14}">${text}</text>${night.sessions.length > 1 ? `<line class="awake" x1="${x(first)}" x2="${x(final)}" y1="${y + row / 2}" y2="${y + row / 2}"/>` : ""}${night.sessions.map(([from, to]) => `<rect class="night" fill="url(#nightSky)" x="${x(from)}" y="${y + 4}" width="${Math.max(2, x(to) - x(from))}" height="${row - 8}"/>`).join("")}<text class="value" x="${width}" y="${y + 14}" text-anchor="end">${duration(night.minutes / 60)}</text></g>`;
     }).join("");
-    host.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="Sleep times for the last ${shown.length} nights">${grid}${rows}</svg>`;
+    host.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="Sleep times for the last ${shown.length} nights"><defs><pattern id="nightSky" width="36" height="13" patternUnits="userSpaceOnUse"><rect width="36" height="13" fill="#6f66d6"/>${[[3,3],[14,8],[22,2],[30,7],[9,10]].map(([sx, sy], index) => `<rect x="${sx}" y="${sy}" width="2" height="2" fill="${index % 2 ? "#cfcaff" : "#fff"}"/>`).join("")}</pattern></defs>${grid}${rows}</svg>`;
   }
 
   async function loadCalendar() {
@@ -260,12 +235,11 @@ export function initPanels({ specs, timeline }) {
   return {
     status,
     say,
-    /* Points the sections beside the landscape at a past day; null returns to the latest. */
-    showDay(next) { viewed = next; if (data) { renderOverview(); renderCards(); } },
+    /* Points the summary at a past day; null returns to the latest. */
+    showDay(next) { viewed = next; if (data) { renderOverview(); } },
     render(next) {
       data = next;
       renderOverview();
-      renderCards();
       renderRecap();
       renderBests();
       renderWorkouts();

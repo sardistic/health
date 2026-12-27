@@ -1,13 +1,11 @@
-import { initLandscape } from "/landscape.js?v=2";
-import { valueOn } from "/analysis.js?v=2";
-import { initTimeline } from "/timeline.js?v=4";
-import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=2";
+import { initLandscape } from "/landscape.js?v=3";
+import { initTimeline } from "/timeline.js?v=5";
+import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=3";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const BACKGROUND_STORAGE_KEY = "health:animated-background";
 let dashboard;
-let movementMetric = "steps";
 let heartMode = "cloud";
 let bluetoothDevice;
 let bluetoothCharacteristic;
@@ -57,33 +55,6 @@ function sparkline(element, values, area = false) {
   if (!values.length) return element.innerHTML = '<span class="muted">Awaiting data</span>';
   const path = pathFor(values);
   element.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none">${area ? `<path class="area" d="${path} L100,40 L0,40 Z"/>` : ""}<path d="${path}"/></svg>`;
-}
-
-function renderMovement() {
-  const series = (dashboard?.series[movementMetric] || []).filter(item => Number.isFinite(item.value));
-  const settings = {
-    steps: { digits: 0, unit: "steps" },
-    distance: { digits: 1, unit: "miles" },
-    calories: { digits: 0, unit: "kcal" }
-  }[movementMetric];
-  const host = $("#movementChart"), width = host.clientWidth, height = 210;
-  const today = localToday(), finished = series.filter(item => item.date !== today).map(item => item.value);
-  $("#movementAverage").textContent = format(average(finished), settings.digits);
-  $("#movementUnit").textContent = `${settings.unit} per finished day`;
-  if (!series.length || !width) return;
-  const max = Math.max(...series.map(item => item.value), 1), power = 10 ** Math.floor(Math.log10(max / 2));
-  const step = [1, 2, 5, 10].find(factor => factor * power >= max / 3) * power;
-  const top = 14, base = height - 24, right = 46, slot = (width - right) / series.length, high = max * 1.04;
-  const y = value => top + (1 - value / high) * (base - top);
-  let grid = "";
-  for (let value = 0; value <= max; value += step) grid += `<line class="grid" x1="0" x2="${width - right}" y1="${y(value)}" y2="${y(value)}"/><text x="${width - right + 8}" y="${y(value) + 4}">${value.toLocaleString()}</text>`;
-  const every = slot < 44 ? Math.ceil(44 / slot) : 1;
-  const bars = series.map((item, index) => {
-    const date = new Date(`${item.date}T12:00:00`), x = index * slot, isToday = item.date === today;
-    const label = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    return `<g data-tip="${format(item.value, settings.digits)} ${settings.unit}|${date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}${isToday ? " so far" : ""}"><rect class="hit" x="${x}" y="${top}" width="${slot}" height="${base - top}"/><rect class="bar ${isToday ? "unfinished" : ""}" x="${x + slot * .14}" y="${y(item.value)}" width="${slot * .72}" height="${Math.max(1, base - y(item.value))}"/>${(series.length - 1 - index) % every === 0 ? `<text x="${x + slot / 2}" y="${height - 6}" text-anchor="middle">${isToday ? "Today" : label}</text>` : ""}</g>`;
-  }).join("");
-  host.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="${settings.unit} per day for ${series.length} days">${grid}${bars}</svg>`;
 }
 
 const insightMetricSpecs = {
@@ -232,41 +203,27 @@ function render(data) {
     const first = data.unavailable[0];
     toast(`${data.unavailable.length} health signals unavailable: ${first.reason || first.message}`);
   }
-  renderMovement();
 }
 
 function renderToday({ series }) {
-  const steps = series.steps.map(item => item.value);
-  const sleep = series.sleep.map(item => item.minutes);
-
   $("#dateLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  $("#stepsValue").textContent = format(last(steps));
-  $("#stepsProgress").style.width = `${Math.min(100, (last(steps) || 0) / 100)}%`;
   renderHeartCard(series.heart);
-
-  const latestSleep = last(sleep);
-  $("#sleepValue").textContent = latestSleep ? (latestSleep / 60).toFixed(1) : "--";
-  renderStages(series.sleep.at(-1));
-
-  for (const [name, key, unit, digits] of VITALS) {
-    const values = series[key].map(item => item.value);
-    if (!insightsData) sparkline($(`#${name}Chart`), values);
-    $(`#${name}Value`).innerHTML = `${format(last(values), digits)} <small>${unit}</small>`;
-  }
 }
 
-const VITALS = [["hrv","hrv","ms",0],["spo2","spo2","%",1],["resp","respiratory","/min",1]];
-
-function renderStages(night) {
-  const stages = !night ? [] : [[night.deep,"#805c55"],[night.rem,"#fff1eb"],[night.light,"#cf7868"],[night.awake,"rgba(255,255,255,.45)"]].filter(([value]) => value);
-  $("#sleepBar").innerHTML = stages.map(([value, color]) => `<span style="width:${value / Math.max(night.minutes, 1) * 100}%;background:${color}"></span>`).join("");
-}
-
-// The sundial moved: the sections beside the landscape show the day it points at.
+// The summary above can change height with the day; hold the graphs still under the reader.
 function showView(next) {
+  const graphs = $("#timelineSection"), before = graphs.getBoundingClientRect().top;
+  updateView(next);
+  const shift = graphs.getBoundingClientRect().top - before;
+  if (shift && before < innerHeight * .6) scrollBy({ top: shift, behavior: "instant" });
+}
+
+// The sundial moved: the summary and graphs show the day it points at.
+function updateView(next) {
   const before = viewed;
   viewed = next;
   if (next.live && before.live) return;
+  if (!before.live && next.live || next.date !== before.date) timeline.follow(next.date);
   if (next.live) {
     if (dashboard) renderToday(dashboard);
     panels.showDay(null);
@@ -285,14 +242,7 @@ function showView(next) {
     panels.showDay(null);
     return;
   }
-  const value = key => next.day?.daily[key] ?? valueOn(insightsData?.series[key], next.date);
-  const steps = value("steps"), slept = value("sleepDuration");
   $("#dateLabel").textContent = new Date(`${next.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-  $("#stepsValue").textContent = steps === null ? "--" : format(steps);
-  $("#stepsProgress").style.width = `${Math.min(100, (steps || 0) / 100)}%`;
-  $("#sleepValue").textContent = slept === null ? "--" : slept.toFixed(1);
-  renderStages(dashboard?.series.sleep.find(night => night.date === next.date));
-  for (const [name, key, unit, digits] of VITALS) $(`#${name}Value`).innerHTML = `${value(key) === null ? "--" : format(value(key), digits)} <small>${unit}</small>`;
   panels.showDay({ date: next.date, daily: next.day?.daily, loading: next.state === "loading" });
 }
 
@@ -439,6 +389,7 @@ function toast(message) {
 }
 
 const historySpecs = {
+  workouts: { title: "Workouts", subtitle: "Minutes of exercise", unit: "min", digits: 0, kind: "bar" },
   heart: { title: "Heart rate", subtitle: "Daily resting range and average", unit: "bpm", digits: 0, kind: "line", series: "heart", value: item => item.value },
   sleep: { title: "Sleep", subtitle: "Nightly sleep duration", unit: "hours", digits: 1, kind: "bar", series: "sleep", value: item => item.minutes / 60 },
   steps: { title: "Steps", subtitle: "Daily movement volume", unit: "steps", digits: 0, kind: "bar", series: "steps", value: item => item.value },
@@ -706,7 +657,7 @@ async function loadHistory(silent = false) {
 }
 
 function openHistory(metric) {
-  historyMetric = metric === "movement" ? movementMetric : metric;
+  historyMetric = metric;
   historyRange = historyMetric === "heart" ? "1h" : "7d";
   $$('[data-history-range]').forEach(button => {
     button.hidden = button.hasAttribute("data-heart-only") && historyMetric !== "heart";
@@ -757,11 +708,6 @@ async function loadHeartRate() {
   }
 }
 
-$$('[data-series]').forEach(button => button.addEventListener("click", () => {
-  $$('[data-series]').forEach(item => item.classList.toggle("active", item === button));
-  movementMetric = button.dataset.series;
-  renderMovement();
-}));
 $$('[data-detail]').forEach(element => {
   element.addEventListener("click", event => {
     if (event.target.closest("button, a")) return;
@@ -816,12 +762,17 @@ $("#signalGrid").addEventListener("keydown", event => {
   openHistory(card.dataset.detail);
 });
 
-const timeline = initTimeline({ specs: historySpecs, onDisconnected: showConnectionNeeded });
+const timeline = initTimeline({ specs: historySpecs, onDisconnected: showConnectionNeeded, onSelect: date => landscape?.goTo(date) });
 const panels = initPanels({ specs: historySpecs, timeline });
 initTips();
-landscape = initLandscape({ say: panels.say, onView: showView });
+$("#sceneLabels").addEventListener("click", event => {
+  const tag = event.target.closest("[data-metric]");
+  if (!tag) return;
+  event.preventDefault();
+  timeline.show(tag.dataset.metric);
+});
+landscape = initLandscape({ onView: showView });
 landscape.setEnabled(animatedBackground);
-new ResizeObserver(() => { if (dashboard) renderMovement(); }).observe($("#movementChart"));
 
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add Google OAuth credentials to .env, then restart the app.");
@@ -831,7 +782,7 @@ loadDashboard().then(async () => {
   await loadHeartRate();
   loadInsights().catch(() => {});
   const detail = query.get("detail");
-  if (historySpecs[detail]) openHistory(detail);
+  if (historySpecs[detail]?.series) openHistory(detail);
 });
 setInterval(loadHeartRate, 10000);
 setInterval(updateCloudHeartStatus, 1000);

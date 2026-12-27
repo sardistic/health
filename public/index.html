@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="/ambient.css?v=2">
   <link rel="stylesheet" href="/history.css?v=4">
   <link rel="stylesheet" href="/insights.css?v=6">
-  <link rel="stylesheet" href="/timeline.css?v=3">
-  <link rel="stylesheet" href="/panels.css?v=1">
-  <link rel="stylesheet" href="/landscape.css?v=2">
-  <link rel="stylesheet" href="/details.css?v=1">
+  <link rel="stylesheet" href="/timeline.css?v=4">
+  <link rel="stylesheet" href="/panels.css?v=2">
+  <link rel="stylesheet" href="/landscape.css?v=3">
+  <link rel="stylesheet" href="/details.css?v=2">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
@@ -23,6 +23,7 @@
 
 
   <div class="land" id="land">
+    <div class="land-nav"><nav class="section-nav" aria-label="Sections"><a href="#summary">Today</a><a href="#timelineSection">Graphs</a><a href="#calendarPanel">Calendar</a><a href="#sleepPanel">Sleep</a><a href="#signalsSection">Signals</a><a href="#connectionsPanel">Patterns</a></nav></div>
     <div class="land-dial">
       <div class="sundial" id="sundial" role="group" aria-label="Sundial: move the landscape through time" hidden>
         <canvas id="dial" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="0" title="Turn to move through time"></canvas>
@@ -53,6 +54,11 @@
         <p class="readiness-basis" id="readinessBasis"></p>
       </div>
         <p class="in-scene" style="margin-top:20px">The light in the landscape follows the sundial, which starts at the time now. Turn it back to see earlier hours and days. Clouds gather as readiness drops.</p>
+      <article class="metric-card live-heart drilldown" data-detail="heart" tabindex="0" role="button" aria-label="Open heart-rate history">
+        <div class="metric-value"><strong id="heartValue">--</strong><span>bpm</span></div>
+        <p id="heartFreshness">Latest synced</p>
+        <div class="sparkline" id="heartSpark"></div>
+      </article>
     <div class="top-actions">
       <div class="sync-state"><span class="live-dot"></span><span id="syncText">Loading data</span></div>
       <button class="mode-button ambient-toggle" id="backgroundToggle" type="button" aria-pressed="true">Landscape on</button>
@@ -61,90 +67,27 @@
       <a class="connect-button" id="connectButton" href="/auth/login">Connect Google</a>
     </div>
       </section>
-      <section class="station" id="sleep">
-        <h2>Sleep</h2>
-        <p class="in-scene">Stars fill the sky over the hours Sard slept.</p>
-      <article class="metric-card drilldown" data-detail="sleep" tabindex="0" role="button" aria-label="Open sleep history">
-        <div class="metric-value"><strong id="sleepValue">--</strong><span>hours</span></div>
-        <span class="trend" id="sleepTrend">—</span>
-        <p id="sleepSub">Last night</p>
-        <div class="sleep-bar" id="sleepBar"></div>
-      </article>
-        <div class="scene-row"><h3 id="sleepRowTitle">Last 14 nights</h3><div id="sleepRow"></div></div>
-      </section>
-      <section class="station" id="heart">
-        <h2>Heart</h2>
-        <p class="in-scene">The mountains are the day's heart rate from midnight on, with snow above 100. The paler range behind them is the day before. The cabin window blinks at Sard's resting heart rate.</p>
-      <article class="metric-card drilldown" data-detail="heart" tabindex="0" role="button" aria-label="Open heart-rate history">
-        <div class="metric-value"><strong id="heartValue">--</strong><span>bpm</span></div>
-        <p id="heartFreshness">Latest synced</p>
-        <div class="sparkline" id="heartSpark"></div>
-      </article>
-      </section>
-      <section class="station" id="body">
-        <h2>Overnight readings</h2>
-        <p class="in-scene">The river glitters more when heart rate varies more. The valley mist rises and falls with each breath.</p>
-      <article class="panel recovery-panel">
-        <div class="vital-list">
-          <div class="vital-row drilldown" data-detail="hrv" tabindex="0" role="button" aria-label="Open heart-rate variability history"><span>Heart rate variability<small id="hrvUsual"></small></span><div class="mini-chart" id="hrvChart"></div><strong id="hrvValue">-- <small>ms</small></strong></div>
-          <div class="vital-row drilldown" data-detail="spo2" tabindex="0" role="button" aria-label="Open oxygen saturation history"><span>Blood oxygen<small id="spo2Usual"></small></span><div class="mini-chart" id="spo2Chart"></div><strong id="spo2Value">--<small>%</small></strong></div>
-          <div class="vital-row drilldown" data-detail="respiratory" tabindex="0" role="button" aria-label="Open respiratory-rate history"><span>Breathing asleep<small id="respUsual"></small></span><div class="mini-chart" id="respChart"></div><strong id="respValue">-- <small>/min</small></strong></div>
-        </div>
-        <div class="recovery-message" id="recoveryMessage">Recovery signals appear once there is a baseline to compare with.</div>
-      </article>
-      </section>
-      <section class="station" id="steps">
-        <h2>Steps</h2>
-        <p class="in-scene">Flowers grow along the meadow for each hour Sard walked. Taller means more steps.</p>
-      <article class="metric-card drilldown" data-detail="steps" tabindex="0" role="button" aria-label="Open steps history">
-        <div class="metric-value"><strong id="stepsValue">--</strong><span>steps</span></div>
-        <span class="trend" id="stepsTrend">—</span>
-        <p id="stepsSub">of 10,000 goal</p>
-        <div class="goal-track"><span id="stepsProgress"></span></div>
-      </article>
-        <div class="scene-row"><h3>Hour by hour</h3><div id="stepsRow"></div></div>
-      </section>
-      <section class="station" id="energy">
-        <h2>Energy and workouts</h2>
-        <p class="in-scene">The campfire grows with the energy burned moving. Each workout plants a pine on the ridge.</p>
-        <p class="day-summary" id="energyText">Reading today's energy…</p>
-        <div class="scene-row"><h3 id="workoutRowTitle">Workout minutes, last 14 days</h3><div id="workoutRow"></div></div>
-      </section>
-    </div>
-    <div class="land-end"></div>
-  </div>
-
-  <nav class="section-nav" aria-label="Sections"><a href="#summary">Today</a><a href="#timelineSection">Timeline</a><a href="#calendarPanel">Calendar</a><a href="#sleepPanel">Sleep</a><a href="#signalsSection">Signals</a><a href="#connectionsPanel">Patterns</a></nav>
-
   <main>
 
 
-    <section class="analytics-grid solo">
-      <article class="panel movement-panel drilldown" data-detail="movement" tabindex="0" role="button" aria-label="Open movement history">
-        <div class="panel-head">
-          <div><h2>Movement, last 14 days</h2></div>
-          <div class="segmented" role="group" aria-label="Movement metric"><button class="active" data-series="steps">Steps</button><button data-series="distance">Miles</button><button data-series="calories">Energy</button></div>
-        </div>
-        <div class="big-stat"><strong id="movementAverage">--</strong><span id="movementUnit">daily average</span></div>
-        <div class="bar-chart" id="movementChart" data-kind="activity" aria-label="Movement chart"></div>
-      </article>
-
-    </section>
-
     <section class="signal-section timeline-section" id="timelineSection" aria-labelledby="timelineTitle">
       <div class="signal-heading">
-        <div><h2 id="timelineTitle">Timeline</h2></div>
+        <div><h2 id="timelineTitle">Day by day</h2></div>
         <p id="timelineStatus" role="status">Loading history…</p>
       </div>
-      <div class="timeline-controls">
-        <select id="timelineMetric" aria-label="Metric"></select>
-        <div class="segmented" role="group" aria-label="Visible range"><button type="button" data-timeline-span="1M">1M</button><button type="button" data-timeline-span="3M">3M</button><button type="button" data-timeline-span="1Y">1Y</button><button type="button" data-timeline-span="All">All</button></div>
-        <button class="timeline-step" id="timelineEarlier" type="button" aria-label="Show earlier period">←</button>
-        <button class="timeline-step" id="timelineLater" type="button" aria-label="Show later period">→</button>
+      <div class="metric-picker" id="timelineMetrics" role="group" aria-label="Metric"><select id="timelineMetric" aria-label="More metrics"></select></div>
+      <div class="graph-head">
+      <div class="timeline-readout" role="status"><strong id="timelineValue">--</strong><p id="timelineContext"></p><p id="timelineAverage"></p></div>
+      <div class="segmented graph-view" role="group" aria-label="Graph style"><button type="button" data-graph-view="drawn">Drawn</button><button type="button" data-graph-view="plain">Plain</button></div>
       </div>
       <div class="timeline-chart" id="timelineChart" tabindex="0" role="group" aria-label="Timeline chart"></div>
       <div class="timeline-overview" id="timelineOverview" aria-hidden="true"></div>
       <p class="timeline-range"><span id="timelineFirst"></span><strong id="timelineSpan"></strong><span id="timelineScale"></span></p>
+      <div class="timeline-controls">
+        <div class="segmented" role="group" aria-label="Visible range"><button type="button" data-timeline-span="2W">2W</button><button type="button" data-timeline-span="1M">1M</button><button type="button" data-timeline-span="3M">3M</button><button type="button" data-timeline-span="1Y">1Y</button><button type="button" data-timeline-span="All">All</button></div>
+        <button class="timeline-step" id="timelineEarlier" type="button" aria-label="Show earlier period">←</button>
+        <button class="timeline-step" id="timelineLater" type="button" aria-label="Show later period">→</button>
+      </div>
       <details class="timeline-table" id="timelineTable"><summary>Show visible days as a table</summary><div><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="timelineRows"></tbody></table></div></details>
       <div class="timeline-day" id="timelineDay">
         <div class="timeline-day-head">
@@ -153,7 +96,7 @@
           <button class="timeline-step" id="timelinePrevious" type="button" aria-label="Previous day">←</button>
           <input type="date" id="timelineDate" aria-label="Jump to date">
           <button class="timeline-step" id="timelineNext" type="button" aria-label="Next day">→</button>
-          <button class="timeline-step" id="timelineLatest" type="button">Latest</button>
+          <button class="timeline-step" id="timelineLatest" type="button">Today</button>
           </div>
         </div>
         <p class="timeline-note" id="timelineDayStatus" role="status"></p>
@@ -173,7 +116,7 @@
       <article class="panel" id="calendarPanel" aria-labelledby="calendarTitle">
         <div class="panel-head"><div><h2 id="calendarTitle">Every day so far</h2></div><select id="calendarMetric" aria-label="Calendar metric"></select></div>
         <div class="calendar-grid" id="calendarGrid"></div>
-        <div class="calendar-foot"><span>Select a day to open it in the Timeline</span><div class="calendar-scale" id="calendarScale"></div></div>
+        <div class="calendar-foot"><span>Select a day to open it in the graphs</span><div class="calendar-scale" id="calendarScale"></div></div>
       </article>
       <article class="panel" aria-labelledby="recapTitle">
         <div class="panel-head"><div><h2 id="recapTitle">Weekly recap</h2></div></div>
@@ -225,6 +168,9 @@
       </article>
     </section>
   </main>
+    </div>
+    <div class="land-end"></div>
+  </div>
 
   <footer class="site-footer">
     <a class="footer-brand" href="https://sardistic.com">
@@ -257,6 +203,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="/app.js?v=17"></script>
+  <script type="module" src="/app.js?v=18"></script>
 </body>
 </html>

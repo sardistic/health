@@ -94,3 +94,30 @@ body { background: #0b110e; }
 .analytics-grid.solo { grid-template-columns: minmax(0, 1fr); }
 .station .vital-row.drilldown { margin-inline: 0; padding-inline: 0; }
 :root[data-animated-background="off"] .in-scene { display: none; }
+
+/* Section links sit in the sky, and only once the landscape has been scrolled. */
+.land-nav { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.land-nav .section-nav { position: sticky; top: 16px; justify-content: flex-start; width: fit-content; max-width: calc(100% - 300px); margin: 16px 0 0 16px; padding: 0; border: 0; background: rgb(9 15 13 / .82); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.descended .land-nav .section-nav { opacity: 1; visibility: visible; pointer-events: auto; }
+[data-animated-background="off"] .land-nav .section-nav, [data-animated-background="off"] .dial-row { background: #0b110e; }
+.land-nav .section-nav a { padding: 9px 13px; font-size: 14px; }
+
+/* The graphs stand on the open ground, with nothing behind them. */
+.descent main { max-width: none; margin: 0 auto; padding: 0; color: #f4f7f2; text-shadow: 0 1px 0 #0b110e, 0 0 10px rgb(5 9 7 / .95); }
+.descent main > section, .descent main > section.signal-section, .descent main > .panel.connections-panel { max-width: 1160px; margin: 0 auto; padding: 0 0 clamp(120px, 24vh, 240px); border: 0; scroll-margin-top: 24svh; }
+.descent main :is(section, article)[id], .descent main .timeline-day { scroll-margin-top: 24svh; }
+.descent { --muted: #d3ded5; --rule: rgb(255 255 255 / .22); }
+.descent main svg text { fill: #eef3ec; paint-order: stroke; stroke: #0b110e; stroke-width: 3px; stroke-linejoin: round; }
+.descent main .signal-heading { margin-bottom: 16px; }
+.descent main svg .grid { stroke: rgb(255 255 255 / .2); }
+.descent main .segmented, .descent main .timeline-table summary { background: rgb(9 15 13 / .8); }
+.descent main :is(select, button, input, .timeline-tip) { text-shadow: none; }
+.live-heart { margin-top: 34px; }
+.station .live-heart .metric-value strong { font-size: 64px; }
+.station .live-heart .sparkline { height: 52px; }
+@media (max-width: 760px) {
+  .land-nav .section-nav { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: none; margin: 0; padding: 0 4px; justify-content: space-between; background: #0b110e; }
+  .land-nav .section-nav a { padding: 15px 6px; }
+  .site-footer { padding-bottom: 64px; }
+}
+@media (max-height: 640px) and (min-width: 761px) { .land-nav { display: none; } }

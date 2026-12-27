@@ -1,11 +1,16 @@
-import { metricKind } from "/analysis.js?v=2";
+import { CUMULATIVE, metricKind, standing, usualRange } from "/analysis.js?v=2";
+import { icon, paint, styleOf } from "/art.js?v=1";
 const DAY = 86400000;
-const PRESETS = { "1M": 30, "3M": 91, "1Y": 365 };
+const PRESETS = { "2W": 13, "1M": 30, "3M": 91, "1Y": 365 };
 const MIN_SPAN = 7;
 // Logged by hand every so often, so a gap of weeks is not missing data.
 const SPARSE = new Set(["weight", "bodyFat", "bloodGlucose", "coreTemperature", "cardio"]);
 const FACTS = ["steps", "sleepDuration", "restingHeart", "hrv", "spo2", "respiratory", "distance", "activeEnergy", "zoneMinutes", "temperature"];
-const METRIC_KEYS = ["steps", "heart", "restingHeart", "sleepDuration", "hrv", "activeEnergy", "totalCalories", "distance", "activeMinutes", "zoneMinutes", "sleepEfficiency", "deepSleep", "remSleep", "spo2", "respiratory", "temperature", "cardio", "weight", "bodyFat", "bloodGlucose", "coreTemperature", "floors", "altitude"];
+// These get a button; the rest are in the menu beside them.
+const FEATURED = ["workouts", "steps", "sleepDuration", "heart", "activeEnergy", "hrv", "respiratory"];
+const SHORT = { sleepDuration: "Sleep", heart: "Heart rate", hrv: "HRV", respiratory: "Breathing" };
+const VIEW_KEY = "health:graph-view";
+const METRIC_KEYS = ["workouts", "steps", "heart", "restingHeart", "sleepDuration", "hrv", "activeEnergy", "totalCalories", "distance", "activeMinutes", "zoneMinutes", "sleepEfficiency", "deepSleep", "remSleep", "spo2", "respiratory", "temperature", "cardio", "weight", "bodyFat", "bloodGlucose", "coreTemperature", "floors", "altitude"];
 
 const $ = selector => document.querySelector(selector);
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -29,21 +34,36 @@ function ticks(low, high, count = 4) {
   return values;
 }
 
-export function initTimeline({ specs, onDisconnected }) {
+/* A graph is artwork on a canvas with its axes and marks drawn over it. */
+function layers(host) {
+  const canvas = document.createElement("canvas"), front = document.createElement("div");
+  canvas.className = "graph-art"; front.className = "graph-front";
+  host.replaceChildren(canvas, front);
+  return { canvas, front, key: "" };
+}
+
+export function initTimeline({ specs, onDisconnected, onSelect = () => {} }) {
   const chart = $("#timelineChart"), overview = $("#timelineOverview"), tip = $("#timelineTip");
   const status = $("#timelineStatus"), dayPanel = $("#timelineDay"), dateInput = $("#timelineDate");
   const timelines = new Map(), moments = new Map();
-  let metric = "steps", items = [], view = [today() - PRESETS["3M"], today()], selected = null;
-  let started = false, requestId = 0, momentTimer, momentAbort, moment = null, hover = null, drag = null;
+  let metric = "workouts", items = [], view = [today() - PRESETS[innerWidth < 700 ? "2W" : "1M"], today()], selected = null, drawn = true, version = 0;
+  try { drawn = localStorage.getItem(VIEW_KEY) !== "plain"; } catch {}
+  let earliest = Infinity, started = false, requestId = 0, momentTimer, momentAbort, moment = null, hover = null, drag = null;
 
-  $("#timelineMetric").replaceChildren(...METRIC_KEYS.map(key => new Option(specs[key].title, key)));
+  const chartLayers = layers(chart), dayLayers = { heart: layers($("#timelineHeart")), steps: layers($("#timelineSteps")) };
+  $("#timelineMetric").replaceChildren(new Option("More metrics", ""), ...METRIC_KEYS.filter(key => !FEATURED.includes(key)).map(key => new Option(specs[key].title, key)));
+  $("#timelineMetrics").prepend(...FEATURED.map(key => {
+    const button = document.createElement("button"); button.type = "button"; button.dataset.metric = key;
+    button.append(icon(key), SHORT[key] || specs[key].title); button.addEventListener("click", () => setMetric(key)); return button;
+  }));
 
   const spec = () => specs[metric];
   const number = (value, digits) => Number(value).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const show = (value, from = spec()) => `${number(value, from.digits)} ${from.unit}`;
+  const hours = value => { const minutes = Math.round(value * 60); return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`; };
+  const show = (value, from = spec(), unit = true) => from === specs.sleepDuration ? hours(value) : `${number(value, from.digits)}${unit ? ` ${from.unit}` : ""}`;
   const domain = () => {
     const end = today();
-    return [Math.min(items[0]?.day ?? end - 30, end - MIN_SPAN), end];
+    return [Math.min(earliest, end - 30), end];
   };
 
   async function getJson(url, signal) {
@@ -81,7 +101,7 @@ export function initTimeline({ specs, onDisconnected }) {
       day: start + (size - 1) / 2,
       start,
       count: group.length,
-      value: group.reduce((sum, item) => sum + item.value, 0) / group.length,
+      value: group.reduce((sum, item) => sum + item.value, 0) / (metric === "workouts" ? 1 : group.length),
       ...(group.some(item => Number.isFinite(item.min)) ? { min: Math.min(...group.map(item => item.min ?? item.value)), max: Math.max(...group.map(item => item.max ?? item.value)) } : {})
     }));
   }
@@ -121,7 +141,7 @@ export function initTimeline({ specs, onDisconnected }) {
 
   let plot;
   function drawChart() {
-    const width = chart.clientWidth, height = 270, left = 4, right = 52, top = 16, base = height - 28;
+    const width = chart.clientWidth, height = 318, left = 4, right = 52, top = 20, base = height - 28;
     if (!width) return;
     const [from, to] = view, step = (width - left - right) / (to - from + 1);
     const x = day => left + (day - from + .5) * step;
@@ -139,9 +159,17 @@ export function initTimeline({ specs, onDisconnected }) {
     }).join("");
     const picked = selected !== null && selected >= from && selected <= to ? `<rect class="picked" x="${x(selected) - Math.max(step, 3) / 2}" y="${top}" width="${Math.max(step, 3)}" height="${base - top}"/>` : "";
     const cross = hover ? `<line class="cross" x1="${x(hover.day)}" x2="${x(hover.day)}" y1="${top}" y2="${base}"/>` : "";
-    chart.innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true"><defs><clipPath id="timelinePlot"><rect x="${left}" y="0" width="${width - left - right}" height="${height}"/></clipPath></defs>${grid}<g clip-path="url(#timelinePlot)">${picked}${marks(list, size, x, y, base, step)}${cross}</g>${labels}</svg>${list.length ? "" : `<p class="timeline-empty">${items.length ? "Nothing recorded in this stretch." : "No history recorded for this metric."}</p>`}`;
+    const art = drawn && list.length > 0, key = [art, metric, from, to, width, version].join();
+    chart.classList.toggle("drawn", art);
+    if (art && key !== chartLayers.key) {
+      const sorted = list.map(item => item.value).sort((a, b) => a - b);
+      paint(chartLayers.canvas, { width: width - right + 6, height, base, style: styleOf(metric), slot: step * size, gap: SPARSE.has(metric) ? 60 : size * 1.5 + 1, capAbove: metricKind(metric) === "heart" ? y(sorted[Math.floor(sorted.length * .8)]) : -1,
+        items: list.map(item => ({ x: x(item.day), y: y(item.value), at: item.day, value: item.value, seed: Math.floor(item.day), ...(Number.isFinite(item.max) ? { far: y(item.max) } : {}) })) });
+    }
+    chartLayers.key = key;
+    chartLayers.front.innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true"><defs><clipPath id="timelinePlot"><rect x="${left}" y="0" width="${width - left - right}" height="${height}"/></clipPath></defs>${grid}<g clip-path="url(#timelinePlot)">${picked}${art ? "" : marks(list, size, x, y, base, step)}${cross}</g>${labels}</svg>${list.length ? "" : `<p class="timeline-empty">${items.length ? "Nothing recorded in this stretch." : "No history recorded for this metric."}</p>`}`;
     chart.setAttribute("aria-label", `${spec().title} from ${label(from, { dateStyle: "medium" })} to ${label(to, { dateStyle: "medium" })}. Arrow keys change the selected day.`);
-    $("#timelineScale").textContent = size === 1 ? "Daily values" : size === 7 ? "Weekly averages, zoom in for days" : "30-day averages, zoom in for days";
+    $("#timelineScale").textContent = size === 1 ? "Daily values" : `${size === 7 ? "Weekly" : "30-day"} ${metric === "workouts" ? "totals" : "averages"}, zoom in for days`;
   }
 
   let strip;
@@ -176,7 +204,20 @@ export function initTimeline({ specs, onDisconnected }) {
     $("#timelineRows").innerHTML = rows.map(item => `<tr><td>${label(item.day, { dateStyle: "medium" })}</td><td>${show(item.value)}${Number.isFinite(item.min) ? ` (${number(item.min, 0)}–${number(item.max, 0)})` : ""}</td></tr>`).join("");
   }
 
-  function draw() { drawChart(); drawOverview(); drawTable(); }
+  /* The chosen day in words, and what is typical in the stretch on show. */
+  function drawReadout() {
+    if (selected === null) return;
+    const date = keyOf(selected), item = items.find(entry => entry.day === selected), usual = metric === "workouts" ? null : usualRange(items, date);
+    const state = item ? standing(metric, item.value, usual, selected === today()) : null, when = label(selected, { weekday: "long", month: "long", day: "numeric", ...(date.slice(0, 4) === keyOf(today()).slice(0, 4) ? {} : { year: "numeric" }) });
+    const range = usual ? `${show(usual.low, spec(), false)} to ${show(usual.high, spec())}` : "";
+    $("#timelineValue").textContent = item ? show(item.value) : metric === "workouts" ? "No workout" : "No reading";
+    $("#timelineContext").textContent = `${when}${item?.note ? `: ${item.note}` : ""}. ${!usual ? "" : state === "above" || state === "below" ? `${state === "above" ? "Above" : "Below"} the usual ${range}.` : state === "pending" ? `So far; a full day is usually ${range}.` : item ? `Within the usual ${range}.` : `Usually ${range}.`}`;
+    const inView = items.filter(entry => entry.day >= view[0] && entry.day <= view[1] && !(CUMULATIVE.has(metric) && entry.day === today()));
+    const total = inView.reduce((sum, entry) => sum + entry.value, 0);
+    $("#timelineAverage").textContent = !inView.length ? "" : metric === "workouts" ? `${hours(total / 60)} on ${inView.length} ${inView.length === 1 ? "day" : "days"} in view` : `${show(total / inView.length)} on average in view`;
+  }
+
+  function draw() { drawChart(); drawOverview(); drawTable(); drawReadout(); }
 
   function showTip(host, x, value, detail) {
     const strong = document.createElement("strong"), span = document.createElement("span");
@@ -206,21 +247,24 @@ export function initTimeline({ specs, onDisconnected }) {
     const id = ++requestId, wanted = metric;
     chart.classList.add("loading");
     chart.dataset.kind = overview.dataset.kind = metricKind(wanted);
+    document.querySelectorAll("#timelineMetrics [data-metric]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.metric === wanted)));
+    $("#timelineMetric").value = FEATURED.includes(wanted) ? "" : wanted; $("#timelineMetric").classList.toggle("active", !FEATURED.includes(wanted));
+    if (!timelines.has(wanted)) { items = []; version += 1; hover = null; draw(); $("#timelineValue").textContent = "Loading"; $("#timelineContext").textContent = $("#timelineAverage").textContent = ""; $(".timeline-chart .timeline-empty")?.remove(); }
     status.textContent = timelines.has(wanted) ? "" : `Loading all recorded ${specs[wanted].title.toLowerCase()}…`;
     try {
       const loaded = await fetchItems(wanted);
       if (id !== requestId) return;
-      items = loaded;
-      const first = items[0], latest = items.at(-1);
+      items = loaded; version += 1; earliest = Math.min(earliest, items[0]?.day ?? Infinity);
+      const first = items[0];
       status.textContent = first ? `${items.length.toLocaleString()} recorded ${items.length === 1 ? "day" : "days"} since ${label(first.day, { dateStyle: "medium" })}` : "Nothing recorded yet";
       dateInput.min = keyOf(domain()[0]);
       dateInput.max = keyOf(today());
       hover = null;
       setView(...view);
-      if (selected === null) select(latest?.day ?? today());
+      if (!opened) { opened = true; select(selected ?? today(), true); }
     } catch (error) {
       if (id !== requestId) return;
-      items = [];
+      items = []; version += 1;
       draw();
       status.textContent = error.message;
     } finally {
@@ -228,8 +272,10 @@ export function initTimeline({ specs, onDisconnected }) {
     }
   }
 
-  function select(day) {
-    selected = clamp(day, domain()[0], today());
+  let opened = false;
+  function select(day, quiet = false) {
+    selected = clamp(day, Math.min(day, domain()[0]), today());
+    if (!quiet) onSelect(keyOf(selected));
     dateInput.value = keyOf(selected);
     $("#timelineDayTitle").textContent = label(selected, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     $("#timelineNext").disabled = selected >= today();
@@ -282,11 +328,14 @@ export function initTimeline({ specs, onDisconnected }) {
     drawDayChart($("#timelineSteps"), "steps");
   }
 
+  function setMetric(key) { metric = key; if (started) loadTimeline(); }
+
   function drawDayChart(host, kind, at = null) {
-    const width = host.clientWidth, height = kind === "heart" ? 190 : 110, left = 4, right = 52, top = 12, base = height - 24;
+    const layer = dayLayers[kind], width = host.clientWidth, height = kind === "heart" ? 220 : 150, left = 4, right = 52, top = 12, base = height - 24;
     const list = moment?.series[kind] || [];
     if (!list.length || !width) {
-      host.innerHTML = `<p class="timeline-empty small">${kind === "heart" ? "No heart rate" : "No steps"} recorded this day.</p>`;
+      layer.canvas.width = 0; layer.canvas.style.height = "0"; layer.key = "";
+      layer.front.innerHTML = `<p class="timeline-empty small">${kind === "heart" ? "No heart rate" : "No steps"} recorded this day.</p>`;
       return;
     }
     const { start, end } = moment;
@@ -297,7 +346,15 @@ export function initTimeline({ specs, onDisconnected }) {
     const grid = ticks(low, high, kind === "heart" ? 4 : 2).map(value => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(value)}" y2="${y(value)}"/><text x="${width - right + 8}" y="${y(value) + 4}">${value.toLocaleString()}</text>`).join("");
     const hours = [0, 6, 12, 18, 24].map(hour => `<text x="${x(start + hour * 3600000)}" y="${height - 5}" text-anchor="${hour === 0 ? "start" : hour === 24 ? "end" : "middle"}">${hour === 0 || hour === 24 ? "12 AM" : hour === 12 ? "Noon" : `${hour % 12} ${hour < 12 ? "AM" : "PM"}`}</text>`).join("");
     let body;
-    if (kind === "heart") {
+    const key = [moment.date, moment.generatedAt, width].join();
+    if (drawn && key !== layer.key) paint(layer.canvas, {
+      width: width - right + 6, height, base, slot: (width - left - right) / 24, gap: 15 * 60000, capAbove: y(100), style: styleOf(kind),
+      sky: kind === "heart" ? moment.series.sleep.map(item => [x(Date.parse(item.start)), x(Date.parse(item.end))]).filter(item => item[1] - item[0] > 2) : [],
+      items: list.map((item, index) => { const time = Date.parse(item.time); return { x: x(time + (kind === "steps" ? 1800000 : 0)), y: y(item.value), at: time, value: item.value, seed: index, ...(Number.isFinite(item.max) ? { far: y(item.max) } : {}) }; })
+    });
+    layer.key = drawn ? key : ""; host.classList.toggle("drawn", drawn);
+    if (drawn) body = "";
+    else if (kind === "heart") {
       const sleep = moment.series.sleep.map(item => {
         const from = x(Date.parse(item.start)), to = x(Date.parse(item.end));
         return to - from < 1 ? "" : `<rect class="asleep" x="${from}" y="${top}" width="${to - from}" height="${base - top}"/>${to - from > 60 ? `<text x="${from + 7}" y="${top + 14}">Asleep</text>` : ""}`;
@@ -315,7 +372,7 @@ export function initTimeline({ specs, onDisconnected }) {
     }
     const offset = kind === "steps" ? 1800000 : 0;
     const cross = at === null ? "" : `<line class="cross" x1="${x(at + offset)}" x2="${x(at + offset)}" y1="${top}" y2="${base}"/>`;
-    host.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="${kind === "heart" ? "Heart rate" : "Steps per hour"} on ${escape($("#timelineDayTitle").textContent)}">${grid}${body}${cross}${hours}</svg>`;
+    layer.front.innerHTML = `<svg width="${width}" height="${height}" role="img" aria-label="${kind === "heart" ? "Heart rate" : "Steps per hour"} on ${escape($("#timelineDayTitle").textContent)}">${grid}${body}${cross}${hours}</svg>`;
     host.scale = { start, end, left, right, width, offset, x };
   }
 
@@ -357,9 +414,9 @@ export function initTimeline({ specs, onDisconnected }) {
     hover = nearest(plot.list, dayAt(px), item => item.day);
     if (!hover) return;
     drawChart();
-    const range = Number.isFinite(hover.min) ? ` · range ${number(hover.min, 0)}–${number(hover.max, 0)}` : "";
+    const range = hover.note ? ` · ${hover.note}` : Number.isFinite(hover.min) ? ` · range ${number(hover.min, 0)}–${number(hover.max, 0)}` : "";
     const when = plot.size === 1 ? label(hover.day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })
-      : `Average of ${hover.count} ${hover.count === 1 ? "day" : "days"} from ${label(hover.start, { month: "short", day: "numeric", year: "numeric" })}`;
+      : `${metric === "workouts" ? "Total for" : "Average of"} ${hover.count} ${hover.count === 1 ? "day" : "days"} from ${label(hover.start, { month: "short", day: "numeric", year: "numeric" })}`;
     showTip(chart, plot.x(hover.day), show(hover.value), when + range);
   });
   const endDrag = event => {
@@ -423,7 +480,17 @@ export function initTimeline({ specs, onDisconnected }) {
   });
   for (const type of ["pointerup", "pointercancel"]) overview.addEventListener(type, () => { overview.drag = null; });
 
-  $("#timelineMetric").addEventListener("change", event => { metric = event.target.value; loadTimeline(); });
+  $("#timelineMetric").addEventListener("change", event => { if (event.target.value) setMetric(event.target.value); else event.target.value = FEATURED.includes(metric) ? "" : metric; });
+  const setDrawn = next => {
+    drawn = next;
+    document.querySelectorAll("[data-graph-view]").forEach(button => { const on = (button.dataset.graphView === "drawn") === drawn; button.classList.toggle("active", on); button.setAttribute("aria-pressed", String(on)); });
+    if (started) { draw(); if (moment) renderMoment(); }
+  };
+  document.querySelectorAll("[data-graph-view]").forEach(button => button.addEventListener("click", () => {
+    setDrawn(button.dataset.graphView === "drawn");
+    try { localStorage.setItem(VIEW_KEY, drawn ? "drawn" : "plain"); } catch {}
+  }));
+  setDrawn(drawn);
   document.querySelectorAll("[data-timeline-span]").forEach(button => button.addEventListener("click", () => {
     const [first, final] = domain(), span = PRESETS[button.dataset.timelineSpan];
     if (!span) return setView(first, final);
@@ -436,7 +503,7 @@ export function initTimeline({ specs, onDisconnected }) {
   $("#timelineLater").addEventListener("click", () => page(1));
   $("#timelinePrevious").addEventListener("click", () => select(selected - 1));
   $("#timelineNext").addEventListener("click", () => select(selected + 1));
-  $("#timelineLatest").addEventListener("click", () => select(items.at(-1)?.day ?? today()));
+  $("#timelineLatest").addEventListener("click", () => select(today()));
   dateInput.addEventListener("change", () => {
     if (dateInput.value) select(dayOf(dateInput.value));
     else if (selected !== null) dateInput.value = keyOf(selected);
@@ -462,6 +529,18 @@ export function initTimeline({ specs, onDisconnected }) {
 
   return {
     load: fetchItems,
+    /* Opens a metric on the graph, as the tags in the landscape do. */
+    show(key) {
+      setMetric(key);
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      $("#timelineSection").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    },
+    /* The sundial chose a day; keep up without reporting it back. */
+    follow(date) {
+      const day = dayOf(date);
+      if (day === selected) return;
+      if (opened) select(day, true); else selected = day;
+    },
     async open(date) {
       if (!started) { started = true; selected = dayOf(date); await loadTimeline(); }
       select(dayOf(date));

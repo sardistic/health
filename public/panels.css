@@ -62,7 +62,6 @@
 
 .sleep-schedule { margin-top: 16px; }
 .sleep-schedule svg { display: block; }
-.sleep-schedule .night { fill: #8a7ff0; }
 .sleep-schedule .awake { stroke: #8a7ff0; stroke-width: 2; stroke-dasharray: 2 4; opacity: .7; }
 .sleep-schedule g[data-open-day]:hover .hit { fill: rgb(255 255 255 / .05); }
 

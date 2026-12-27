@@ -84,3 +84,12 @@
 - Days load through `/api/moment` once the dial rests for 260 ms, to stay inside the public lookup limit. The earliest day comes from the steps timeline.
 - Usual ranges and readiness need the 90 days loaded by `/api/insights`, so older days show readings without them.
 - The sun and moon pass below the dial rather than behind it.
+
+## 2026-12-26 — Graphs stand on the landscape
+
+- The separate sleep, heart, overnight, steps and energy sections are gone, as is the 14-day movement panel. One graph ("Day by day") covers them all; picking a metric changes both the numbers and what is drawn. This supersedes "Movement, Timeline and everything below keep showing the full record" and the page order in "The landscape is the page".
+- Each metric has its own artwork in `public/art.js`: pines = workouts, flowers = steps and active time, reeds = distance, flames = energy, starry columns = sleep, mountains = heart rate, water = HRV and blood oxygen, mist = breathing. "Plain" shows ordinary bars and lines. The choice is remembered in the browser.
+- Everything below the summary sits on the ground with no background. The ground darkens on the way down so text stays readable at midday.
+- One date for the whole page: the sundial, the graph, the calendar and the day detail all move together.
+- Behind today's ridge stand the 30 days before it as blue ranges, nearest darkest. They use half-hour heart rate from `/api/ridges`, in fixed 14-day blocks so finished blocks can be cached for a day.
+- `/api/timeline?metric=workouts` gives total minutes per day and names the workouts. Weekly and 30-day bins add workouts up instead of averaging them.
