@@ -81,8 +81,8 @@ export function events(ms, days) {
     for (const key of PLANETS) {
       if (key === "moon") continue;
       const [a, b, c] = track[key].slice(day, day + 3), body = BODIES[key], from = signed(b, a), to = signed(c, b);
-      if (key !== "sun" && from * to < 0) add(day + 1, 1, `${body.name} turns ${to < 0 ? "retrograde" : "direct"}`, to < 0 ? `Second thoughts around Sard's ${body.about}.` : `What stalled around Sard's ${body.about} starts to move.`);
-      if (signOf(a) !== signOf(b)) add(day + .5, key === "sun" ? 1 : ["mercury", "venus", "mars"].includes(key) ? 2 : 0, `${body.name} enters ${SIGNS[signOf(b)]}`, `Attention moves to ${HOUSES[houseOf(b)]}.`, { sun: key === "sun" });
+      if (key !== "sun" && from * to < 0) add(day + .5 + from / (from - to), 1, `${body.name} turns ${to < 0 ? "retrograde" : "direct"}`, to < 0 ? `Second thoughts around Sard's ${body.about}.` : `What stalled around Sard's ${body.about} starts to move.`);
+      if (signOf(a) !== signOf(b)) add(day + signed(from > 0 ? signOf(b) * 30 : signOf(a) * 30, a) / from, key === "sun" ? 1 : ["mercury", "venus", "mars"].includes(key) ? 2 : 0, `${body.name} enters ${SIGNS[signOf(b)]}`, `Attention moves to ${HOUSES[houseOf(b)]}.`, { sun: key === "sun" });
       if (SLOW.includes(key)) for (const point of Object.keys(POINTS)) for (const [name, angle, kind] of ANGLES) for (const side of angle % 180 ? [angle, -angle] : [angle]) {
         const part = crossing(signed(a, BIRTH[point] + side), signed(b, BIRTH[point] + side));
         if (part !== null) add(day + part, key === "mars" ? 2 : ["sun", "moon", "rising", "midheaven", "venus", "mars"].includes(point) ? 0 : .5, `${body.name} ${name} birth ${POINTS[point].name}`, `${body.does[kind]} ${POINTS[point].about}. ${EXPECT[key][kind]}`, { key, point, kind });

@@ -1,6 +1,6 @@
 import { PIXEL } from "/art.js?v=2";
 import { moonFace, phaseName } from "/sky.js?v=2";
-import { ahead, balance, BIRTH, BODIES, chapters, ELEMENTS, events, HOUSES, houseOf, links, moonEffect, nextFor, ordinal, POINTS, progressed, signOf, SIGNS, skyAtMoment, STRONG, transits, week, year, yearLord } from "/chart.js?v=2";
+import { ahead, balance, BIRTH, BODIES, chapters, ELEMENTS, events, HOUSES, houseOf, links, moonEffect, nextFor, ordinal, POINTS, progressed, signOf, SIGNS, skyAtMoment, STRONG, transits, week, year, yearLord } from "/chart.js?v=3";
 import { AREAS, EXPECT, GUIDE, PLANET_READINGS, SEASONS } from "/readings.js?v=1";
 
 /* The astrology section: Sard's birth chart, and the sky at the moment on the sundial laid over it. */

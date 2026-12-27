@@ -37,3 +37,9 @@ test("forecasts cover their span, in order", () => {
   assert.ok(long.every((item, index) => !index || item.from >= long[index - 1].from)); assert.ok(long.some(item => item.title === "Uranus opposition"));
   const lord = yearLord(at); assert.equal(lord.next.house, (lord.now.house + 1) % 12);
 });
+test("sign changes and stations land on the right hour, whatever hour the forecast starts", () => {
+  for (const start of [0, 8, 19]) {
+    const found = events(Date.UTC(2026, 11, 27, start), 60), hours = (title, at) => Math.abs(found.find(event => event.title === title).at - at) / 3600000;
+    assert.ok(hours("Sun enters Aquarius", Date.UTC(2027, 0, 20, 7, 30)) < 1); assert.ok(hours("Mars turns retrograde", Date.UTC(2027, 0, 10, 12)) < 12);
+  }
+});
