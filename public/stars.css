@@ -1,21 +1,38 @@
-.stars-body { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 28px 56px; align-items: start; }
+.stars-body { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 28px 56px; align-items: start; }
 .stars-wheel canvas { display: block; image-rendering: pixelated; }
 .stars-intro { max-width: 60ch; margin: 0 0 24px; font-size: 16px; line-height: 1.55; color: var(--muted); }
-.birth-signs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 0 0 30px; }
+.stars-lead { max-width: 62ch; margin: 0 0 18px; font-size: 16px; line-height: 1.55; }
+.birth-signs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 0 0 24px; }
 .birth-signs dt { color: var(--muted); font-size: 15px; }
 .birth-signs dd { margin: 0; color: #ffe9b0; font: 400 37.33px/1.1 var(--pixel); }
 .birth-signs p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; }
-.stars-panel h3 { margin: 0 0 6px; color: #ffe9b0; font: 400 28px/1.1 var(--pixel); }
-.stars-moon { max-width: 56ch; margin: 0 0 14px; font-size: 16px; line-height: 1.5; }
-.sky-now { margin: 0; padding: 0; list-style: none; }
-.sky-now li { display: grid; grid-template-columns: calc(3 * var(--px)) minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 12px; align-items: center; padding: 7px 0; }
-.sky-now i { width: calc(3 * var(--px)); height: calc(3 * var(--px)); }
-.sky-now strong { font: 400 23.33px/1.15 var(--pixel); }
-.sky-now span { color: var(--muted); font-size: 15px; line-height: 1.4; }
-.stars-note { margin: 18px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-@media (max-width: 1000px) { .stars-body { grid-template-columns: minmax(0, 1fr); } }
+.birth-balance { display: grid; gap: 8px; margin: 0 0 18px; }
+.birth-balance div { display: grid; grid-template-columns: 62px auto 1fr; gap: 12px; align-items: center; }
+.birth-balance dt, .birth-balance dd { margin: 0; font: 400 23.33px/1 var(--pixel); }
+.blocks { display: flex; gap: var(--px); }
+.blocks i { width: calc(3 * var(--px)); height: calc(3 * var(--px)); }
+.stars-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; margin-top: 64px; }
+.stars-panel h3 { margin: 0 0 12px; color: #ffe9b0; font: 400 37.33px/1.1 var(--pixel); }
+#moonBlock { margin-top: 64px; }
+.star-list { margin: 0; padding: 0; list-style: none; }
+.star-list li { display: grid; grid-template-columns: calc(7 * var(--px)) minmax(0, 1fr); gap: 0 12px; padding: 8px 0; }
+.star-list.star-dates li { grid-template-columns: 74px minmax(0, 1fr); }
+.star-list .marks { display: flex; gap: var(--px); padding-top: 7px; }
+.star-list .marks i, .sky-places i { flex: none; width: calc(3 * var(--px)); height: calc(3 * var(--px)); }
+.star-list strong, .star-list time { font: 400 23.33px/1.15 var(--pixel); }
+.star-list time { color: var(--t-time); }
+.star-list small { color: var(--muted); font: 400 18.67px/1 var(--pixel); }
+.star-list p { margin: 2px 0 0; color: var(--ink); font-size: 15px; line-height: 1.45; }
+.sky-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 6px 16px; margin: 0 0 18px; padding: 0; list-style: none; }
+.sky-places li { display: flex; gap: 10px; align-items: center; font: 400 21px/1.2 var(--pixel); }
+.moon-table { width: 100%; max-width: 720px; margin: 0 0 16px; border-collapse: collapse; text-align: left; }
+.moon-table :is(th, td) { padding: 8px 14px 8px 0; font: 400 23.33px/1.15 var(--pixel); }
+.moon-table thead th, .moon-table td:last-child { color: var(--muted); font: 400 15px/1.35 Archivo, sans-serif; }
+.stars-note { max-width: 62ch; margin: 18px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+@media (max-width: 1000px) { .stars-body, .stars-pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 620px) {
   .birth-signs { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .sky-now li { grid-template-columns: calc(3 * var(--px)) minmax(0, 1fr); }
-  .sky-now span { grid-column: 2; }
+  .sky-places { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .moon-table :is(th, td) { padding-right: 8px; font-size: 21px; }
+  .stars-pair, #moonBlock { margin-top: 48px; }
 }

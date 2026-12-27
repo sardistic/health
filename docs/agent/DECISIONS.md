@@ -125,8 +125,9 @@
 - Above roughly one day a second, day and night blend into one steady light so the screen never flashes.
 - The timeline under the sundial appears away from the present and fades as the page scrolls down, where it would cover the graphs. Earlier is up. Its wide band is the sky's colour at each moment, its narrow band the moon's light.
 
-## 2026-12-27 — Astrology shows signs only
+## 2026-12-27 — Astrology: a full birth chart, and the dial shows true day length
 
-- Public page and public code carry only the Sun, Moon and Rising signs. Never add birth degrees, birth planets, timed aspects, a birth year or a birth date, here or in commits: together they would give the date away.
-- Houses are whole signs from Rising, which rests on an estimated birth time. To correct it, change `BIRTH.rising` in `public/stars.js`.
-- The section follows the sundial and says plainly that the meanings are tradition and use no health readings.
+- The owner accepts that a birth date could be worked out, so the page shows birth degrees, planets, aspects, transits and coming dates. The date, year and time are still never written out, on the page, in code, in commits or in docs.
+- `public/chart.js` holds the birth places as degrees (`BIRTH`) and all the readings; `public/stars.js` draws them. Rising, midheaven and houses rest on an estimated birth time at 40° north. To correct it, recompute `rising`, `midheaven` and `moon`; the paragraphs in `index.html` and the three lines in `stars.js` that name the signs are written by hand and need checking too.
+- Meanings are labelled as tradition. The one claim that can be tested, that the full moon shows in sleep and heart readings, is tested on the last 90 days and says when there is no clear difference (two standard errors).
+- The sundial's pale part runs exactly from sunrise to sunset, a dusky band covers civil twilight, and the rest is night. Hours still to come are no longer dimmed, because that hid the length of the day.

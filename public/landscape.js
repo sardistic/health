@@ -1,6 +1,6 @@
 import { usualRange, valueOn, readiness, shiftDate } from "/analysis.js?v=3";
 import { flames, setPixel, sprite } from "/art.js?v=2";
-import { almanac, meridian, phaseName } from "/sky.js?v=1";
+import { almanac, meridian, phaseName } from "/sky.js?v=2";
 
 /* Sard's day as one pixel landscape. The horizon runs midnight to midnight, the
    light follows the current time, and every element is driven by one metric.
@@ -46,21 +46,23 @@ const cabin = lit => sprite(19, 15, put => {
 });
 /* A 24-hour dial: noon at the top, morning on the left, evening on the right, the way a shadow turns in the north. */
 const DIAL = 29;
-function paintDial(c, { hour, sky, limit, nowHour }) {
+/* Sine of the altitude at which the sun's upper edge meets the horizon. */
+const SUNRISE = -.01454;
+function paintDial(c, { hour, sky, nowHour }) {
   const middle = DIAL >> 1, angle = at => at / 24 * Math.PI * 2 + Math.PI, hx = Math.sin(angle(hour)), hy = -Math.cos(angle(hour));
   const image = c.createImageData(DIAL, DIAL);
   for (let y = 0; y < DIAL; y += 1) for (let x = 0; x < DIAL; x += 1) {
     const dx = x - middle, dy = y - middle, r = Math.hypot(dx, dy);
     if (r > 14.4) continue;
     const at = 12 + Math.atan2(dx, -dy) / Math.PI * 12, nearest = Math.round(at), off = Math.abs(at - nearest) / 12 * Math.PI * r;
-    /* Stone in daylight, slate at night, with twilight between as long as it really lasts. */
-    const day = smooth((sky.sun(at) + .2) / .2);
-    let color = mix([104, 114, 146], [224, 211, 176], Math.round(day * 4) / 4).map(part => part + (hash(x, y) - .5) * 9);
+    /* The pale stone runs exactly from sunrise to sunset, so its share of the face is the day's share of 24 hours.
+       A dusky band follows until the sun is six degrees down, when lights are needed, and the rest is night. */
+    const height = sky.sun(at), day = height > SUNRISE ? 1 : 0;
+    let color = (day ? [232, 218, 178] : height > -.1045 ? [150, 104, 112] : [48, 56, 98]).map(part => part + (hash(x, y) - .5) * 9);
     if (nearest % 3 === 0 && off < .6 && r > (nearest % 6 ? 10.6 : 8.6) && r < 12.6) color = day > .5 ? [84, 70, 48] : [226, 232, 246];
-    if (at > limit) color = color.map(part => part * .42);
-    if (r > 12.9) color = dx + dy < 0 ? [176, 166, 140] : [92, 84, 68];
+    if (r > 12.9) color = (dx + dy < 0 ? [176, 166, 140] : [92, 84, 68]).map(part => part * (day ? 1 : .62));
     const along = dx * hx + dy * hy, across = Math.abs(dx * hy - dy * hx);
-    if (along > 0 && along < 11 && across < lerp(1.7, .6, along / 11)) color = [16, 20, 24];
+    if (along > 0 && along < 11 && across < lerp(1.7, .6, along / 11)) color = day ? [16, 20, 24] : [8, 10, 22];
     if (along <= 0 && along > -3 && across < 1) color = [246, 190, 74];
     image.data.set([...color, 255], (y * DIAL + x) * 4);
   }
@@ -69,9 +71,9 @@ function paintDial(c, { hour, sky, limit, nowHour }) {
   if (nowHour !== null) { const [x, y] = spot(nowHour); c.fillStyle = "#ff7a2c"; c.fillRect(x - 1, y - 1, 3, 3); }
   /* The moon stands where it is in the sky beside the sun: together when new, opposite when full. Both dim while below the horizon. */
   const put = (cx, cy, radius, color) => { for (let y = -radius; y <= radius; y += 1) for (let x = -radius; x <= radius; x += 1) if (x * x + y * y <= radius * radius + 1) { const tone = color(x, y); if (tone) { c.fillStyle = tone; c.fillRect(cx + x, cy + y, 1, 1); } } };
-  const face = sky.face(hour), lit = litSide(face, 2), up = sky.moon(hour) > -.0145, [mx, my] = spot(hour - sky.trail(hour));
+  const face = sky.face(hour), lit = litSide(face, 2), up = sky.moon(hour) > SUNRISE, [mx, my] = spot(hour - sky.trail(hour));
   put(mx, my, 3, () => "#1a2240"); put(mx, my, 2, (x, y) => lit(x, y) ? up ? "#f4f6ea" : "#a3abc4" : up ? "#4a5478" : "#39415f");
-  const [sx, sy] = spot(hour), shining = sky.sun(hour) > -.0145;
+  const [sx, sy] = spot(hour), shining = sky.sun(hour) > SUNRISE;
   put(sx, sy, 3, () => shining ? "#7a4a10" : "#241c1a"); put(sx, sy, 2, () => shining ? "#ffd34f" : "#96683a");
 }
 /* Which pixels of a moon this size are lit, for its phase and the way its bright side faces. */
@@ -825,9 +827,10 @@ export function initLandscape({ onView = () => {} }) {
     if (key === dialKey) return;
     dialKey = key;
     dialHost.hidden = signedOut;
-    paintDial(dialView, { hour, sky: skyOf(date), limit: date === today ? now % DAY / HOUR : 24, nowHour: scene.away && date === today ? now % DAY / HOUR : null });
+    paintDial(dialView, { hour, sky: skyOf(date), nowHour: scene.away && date === today ? now % DAY / HOUR : null });
     const sky = skyOf(date), when = (name, at) => at === null ? "" : `${name} ${clockText(at)}`;
-    dial.title = [when("Sunrise", sky.sunrise), when("sunset", sky.sunset), when("moonrise", sky.moonrise), when("moonset", sky.moonset)].filter(Boolean).join(", ");
+    const light = sky.sunrise !== null && sky.sunset !== null ? `${hoursText(sky.sunset - sky.sunrise)} of daylight` : "";
+    dial.title = [light, when("Sunrise", sky.sunrise), when("sunset", sky.sunset), when("moonrise", sky.moonrise), when("moonset", sky.moonset)].filter(Boolean).join(", ");
     dialDate.max = today; if (first) dialDate.min = first;
     if (document.activeElement !== dialDate) dialDate.value = date;
     const before = shiftDate(date, -1);

@@ -1,8 +1,8 @@
-import { initLandscape } from "/landscape.js?v=11";
+import { initLandscape } from "/landscape.js?v=12";
 import { initTimeline } from "/timeline.js?v=8";
 import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=5";
 import { pixelate } from "/art.js?v=2";
-import { initStars } from "/stars.js?v=1";
+import { initStars } from "/stars.js?v=2";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -119,6 +119,7 @@ function renderTrend(spec, values) {
 function renderInsights(data) {
   insightsData = data;
   landscape.setInsights(data);
+  stars.setInsights(data);
   const latestZones = data.heartZones?.at(-1)?.zones || [];
   if (latestZones.length) {
     const palette = { LIGHT: "#39c6f3", MODERATE: "#55d47b", VIGOROUS: "#ffb62e", PEAK: "#ec6c68" };

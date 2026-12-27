@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/insights.css?v=6">
   <link rel="stylesheet" href="/timeline.css?v=5">
   <link rel="stylesheet" href="/panels.css?v=2">
-  <link rel="stylesheet" href="/stars.css?v=1">
+  <link rel="stylesheet" href="/stars.css?v=2">
   <link rel="stylesheet" href="/landscape.css?v=6">
   <link rel="stylesheet" href="/details.css?v=2">
   <link rel="stylesheet" href="/palette.css?v=6">
@@ -165,17 +165,39 @@
 
     <section class="stars-panel panel" id="starsPanel" aria-labelledby="starsTitle">
       <div class="panel-head"><div><h2 id="starsTitle">Astrology</h2></div></div>
-      <p class="stars-intro">Sard's birth signs, and where the sky falls among them. The positions are real astronomy; the meanings are tradition, for fun, and use none of the health readings.</p>
+      <p class="stars-intro">Sard's birth chart, and the sky laid over it. The positions are real astronomy. The meanings are old tradition, here for fun and not as fact.</p>
       <div class="stars-body">
-        <div class="stars-wheel"><canvas id="starWheel" role="img" aria-label="Zodiac wheel"></canvas></div>
+        <div class="stars-wheel"><canvas id="starWheel" role="img" aria-label="Zodiac wheel"></canvas><p class="stars-note">Squares in the outer ring are the planets at birth. Shapes in the inner ring are the sky at the time on the sundial.</p></div>
         <div>
           <dl class="birth-signs" id="birthSigns"></dl>
-          <h3 id="skyDate">The sky now</h3>
-          <p class="stars-moon" id="skyMoon"></p>
-          <ul class="sky-now" id="skyNow"></ul>
-          <p class="stars-note">The rising sign and houses rest on an estimated birth time, so they may change.</p>
+          <p class="stars-lead">A Leo sun with the lights turned down. Scorpio rising keeps it private, and half the planets sit in practical earth signs. The picture is of someone proud of the work, exacting about how it is done, and slow to show what it costs.</p>
+          <dl class="birth-balance" id="birthBalance"></dl>
+          <p class="stars-lead">So much earth reads as patience, method and staying power. With a single planet each in fire and air, spontaneity and small talk come less naturally. The water underneath, Moon and Pluto above all, is where the strength of feeling lives.</p>
         </div>
       </div>
+
+      <div class="stars-pair">
+        <div><h3>Planets at birth</h3><ul class="star-list" id="birthPlaces"></ul></div>
+        <div><h3>What stands out</h3><ul class="star-list" id="birthLinks"></ul></div>
+      </div>
+
+      <div class="stars-pair">
+        <div>
+          <h3 id="skyDate">The sky now</h3>
+          <p class="stars-lead" id="skyMoon"></p>
+          <ul class="sky-places" id="skyPlaces"></ul>
+          <ul class="star-list" id="skyNow"></ul>
+        </div>
+        <div><h3 id="aheadTitle">Coming up</h3><ul class="star-list star-dates" id="skyAhead"></ul></div>
+      </div>
+
+      <div id="moonBlock" hidden>
+        <h3>Does the full moon show in the readings?</h3>
+        <p class="stars-lead">Old astrology gave each sign a part of the body, and the heart belongs to Leo, Sard's sun sign. The moon was said to pull on sleep and mood. This one can be checked: days when the moon was over 90% lit, against all the others in the last 90 days.</p>
+        <table class="moon-table"><thead><tr><td></td><th scope="col">Near full moon</th><th scope="col">Other days</th><th scope="col">Verdict</th></tr></thead><tbody id="moonReadings"></tbody></table>
+        <p class="stars-lead" id="moonVerdict"></p>
+      </div>
+      <p class="stars-note">The rising sign, midheaven and houses rest on an estimated birth time, so they may change.</p>
     </section>
 
     <section class="bottom-grid">
@@ -224,6 +246,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="/app.js?v=26"></script>
+  <script type="module" src="/app.js?v=27"></script>
 </body>
 </html>
