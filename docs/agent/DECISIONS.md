@@ -155,6 +155,7 @@
 - `public/bios.js` draws it as text from the same data as the rest of the page, in nine screens: Main, Heart, Sleep, Activity, Body, History, Trends, Stars, Exit. Arrow keys, Enter, + and -, Page Up and Down, Esc and F10 work as they did in a BIOS; everything can also be clicked or tapped. The day being looked at carries over in both directions.
 - While it is open the landscape stops drawing and ignores wheel, touch, keys and tilt.
 - The birth date rule holds here too: degrees and readings only.
+- It has its own address, `/bios`, and the address follows the toggle, with Back and Forward working. Opening a `/bios` link does not change the visitor's saved choice; only the toggle or leaving setup does.
 - The typeface is WebPlus IBM VGA 8x16 by VileR (CC BY-SA 4.0), credited on the Exit screen and in `public/fonts/ibm-vga-LICENSE.txt`.
 
 ## 2026-12-27 — A heart-shaped eye in the tab, and readings that retry

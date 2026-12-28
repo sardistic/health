@@ -41,8 +41,14 @@ function setBios(on, persist = false) {
   landscape.setEnabled(!on);
   bios.show(on, day);
   if (!on && was) { scrollTo({ top: scrolled, behavior: "instant" }); if (day !== landscape.date) landscape.goTo(day || localToday()); }
-  if (persist) { try { localStorage.setItem(BACKGROUND_STORAGE_KEY, on ? "off" : "on"); } catch {} }
+  if (persist) {
+    try { localStorage.setItem(BACKGROUND_STORAGE_KEY, on ? "off" : "on"); } catch {}
+    if (on !== atBios()) window.history.pushState(null, "", on ? "/bios" : "/");
+  }
 }
+
+// The BIOS view has its own address, /bios, so it can be linked to.
+const atBios = () => /^\/bios\/?$/.test(location.pathname);
 
 let landscape;
 let viewed = { live: true, isPast: false };
@@ -791,9 +797,11 @@ let resized;
 for (const type of ["resize", "pixelchange"]) addEventListener(type, () => { clearTimeout(resized); resized = setTimeout(() => pixelate(document), 150); });
 landscape = initLandscape({ onView: showView });
 bios = initBios({ specs: historySpecs, groups: signalGroups, zone: landscape.zone, startOf: landscape.startOf, refresh: () => $("#refreshButton").click(), leave: () => { setBios(false, true); $("#biosToggle").focus(); } });
-let startBios = false;
-try { startBios = localStorage.getItem(BACKGROUND_STORAGE_KEY) === "off"; } catch {}
+let startBios = atBios();
+try { startBios ||= localStorage.getItem(BACKGROUND_STORAGE_KEY) === "off"; } catch {}
 setBios(startBios);
+if (startBios && !atBios()) window.history.replaceState(null, "", `/bios${location.search}`);
+addEventListener("popstate", () => { if (atBios() !== (document.documentElement.dataset.view === "bios")) setBios(atBios()); });
 
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add Google OAuth credentials to .env, then restart the app.");

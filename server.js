@@ -276,7 +276,7 @@ async function handleAuth(req, res, url) {
 }
 
 async function serveStatic(req, res, pathname) {
-  const requested = pathname === "/" ? "index.html" : pathname.slice(1);
+  const requested = ["/", "/bios", "/bios/"].includes(pathname) ? "index.html" : pathname.slice(1);
   const file = normalize(join(publicRoot, requested));
   if (!file.startsWith(publicRoot)) return sendJson(res, 404, { error: "Not found" });
   try {

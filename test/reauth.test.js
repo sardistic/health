@@ -40,7 +40,7 @@ async function withServer(refreshWorks, port, run) {
     await run(async path => {
       const response = await fetch(`http://127.0.0.1:${port}${path}`);
       return { status: response.status, body: await response.json() };
-    });
+    }, port);
   } finally {
     child.kill();
     await rm(directory, { recursive: true, force: true });
@@ -83,5 +83,16 @@ test("public day lookups are cached and rate limited", async () => {
     assert.equal((await day(0)).body.generatedAt, first.body.generatedAt);
     assert.equal((await get("/api/moment?date=nope")).status, 400);
     assert.equal((await get("/api/timeline?metric=nope")).status, 400);
+  });
+});
+
+test("the BIOS view has its own address", async () => {
+  await withServer(true, 18934, async (get, port) => {
+    const page = async path => { const response = await fetch(`http://127.0.0.1:${port}${path}`); return [response.status, response.headers.get("content-type"), await response.text()]; };
+    const home = await page("/");
+    assert.equal(home[0], 200);
+    assert.deepEqual(await page("/bios"), home);
+    assert.deepEqual(await page("/bios/"), home);
+    assert.equal((await page("/biosx"))[0], 404);
   });
 });
