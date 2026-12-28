@@ -148,3 +148,11 @@
 - The campfire and the cabin stay, with their labels, and follow each day passed. Fires are scaled against the middle of all days on record, so they can be compared with one another.
 - The cabin's size is sleep quality, 0 to 100 (`nightQuality` in `public/analysis.js`): half for length (4 to 8 hours), a quarter for time in bed spent asleep (75 to 98%), a quarter for the share of deep and REM sleep (25 to 45%). It is this site's own estimate, not the tracker's score. Parts not recorded are left out; no sleep recorded means a middling cabin and no label. Its window still blinks at the resting heart rate.
 - Labels in the scene are changed in place, never removed. A finger that came down on a removed label lost the rest of its swipe.
+
+## 2026-12-27 — The BIOS view replaces "landscape off"
+
+- A button floating at the top left swaps the whole page between the landscape and a screen modelled on an old BIOS setup utility. It supersedes the "Landscape on/off" button and the plain chart. The choice is kept under the old storage key, so anyone who had the landscape off now gets the BIOS view.
+- `public/bios.js` draws it as text from the same data as the rest of the page, in nine screens: Main, Heart, Sleep, Activity, Body, History, Trends, Stars, Exit. Arrow keys, Enter, + and -, Page Up and Down, Esc and F10 work as they did in a BIOS; everything can also be clicked or tapped. The day being looked at carries over in both directions.
+- While it is open the landscape stops drawing and ignores wheel, touch, keys and tilt.
+- The birth date rule holds here too: degrees and readings only.
+- The typeface is WebPlus IBM VGA 8x16 by VileR (CC BY-SA 4.0), credited on the Exit screen and in `public/fonts/ibm-vga-LICENSE.txt`.

@@ -748,14 +748,14 @@ export function initLandscape({ onView = () => {} }) {
     const add = (href, text, x, y, more) => tags.push({ href, text, x: x * unit, y: y * unit, ...more });
     /* These two stay readable while days go by. They stand below, so they hold still while what they name grows and shrinks. */
     const lasting = () => {
-      if (enabled && scene.energy !== null && scene.fireSpot) add("activeEnergy", `${whole(scene.energy)} kcal burned moving`, scene.fireSpot.x, scene.fireSpot.foot + 4, { stay: true, below: true });
-      if (enabled && scene.quality && scene.cabin) add("sleepDuration", `Sleep quality ${scene.quality.score}`, scene.cabin.x, scene.cabin.foot + 1, { stay: true, below: true, title: scene.quality.parts });
+      if (scene.energy !== null && scene.fireSpot) add("activeEnergy", `${whole(scene.energy)} kcal burned moving`, scene.fireSpot.x, scene.fireSpot.foot + 4, { stay: true, below: true });
+      if (scene.quality && scene.cabin) add("sleepDuration", `Sleep quality ${scene.quality.score}`, scene.cabin.x, scene.cabin.foot + 1, { stay: true, below: true, title: scene.quality.parts });
     };
     if (moving) lasting(); else {
     if (signedOut) add("/auth/login", "Connect Google", W / 2, H * .9);
     const day = scene.sleep.length && scene.slept !== null ? [...scene.sleep].sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] : null;
-    add("#summary", scene.away ? clockText(scene.hour) : `${clockText(scene.hour)} now`, scene.sunX, enabled ? scene.sunY + scene.sunSize + 14 : 14);
-    if (enabled && scene.moon) add("#summary", scene.moon.text, scene.moon.x, scene.moon.y + scene.sunSize + 14);
+    add("#summary", scene.away ? clockText(scene.hour) : `${clockText(scene.hour)} now`, scene.sunX, scene.sunY + scene.sunSize + 14);
+    if (scene.moon) add("#summary", scene.moon.text, scene.moon.x, scene.moon.y + scene.sunSize + 14);
     if (scene.away && !signedOut && !heart.length && scene.state !== "ready") add("#timelineSection", scene.state === "loading" ? `Loading ${dayText(scene.date)}` : `${dayText(scene.date)} couldn't be loaded`, W / 2, cam.horizon * .72);
     else if (scene.isPast && scene.day && !scene.day.heart.length && !scene.day.steps.length) add("#timelineSection", `Nothing recorded on ${dayText(scene.date)}`, W / 2, cam.horizon * .72);
     if (heart.length) {
@@ -767,15 +767,13 @@ export function initLandscape({ onView = () => {} }) {
     }
     if (scene.asleep) add("sleepDuration", "Asleep", scene.hour / 24 * W, cam.horizon * .3);
     else if (day) add("sleepDuration", `Slept ${hoursText(scene.slept)}`, (day[0] + day[1]) / 48 * W, cam.horizon * .3);
-    if (scene.stepTotal !== null) { const top = scene.steps.reduce((a, b) => b[1] > a[1] ? b : a, [clamp(scene.hour - 1, 0, 22), 0]); add("steps", `${whole(scene.stepTotal)} steps`, (top[0] + .5) / 24 * W, enabled ? scene.flowerTop : cam.horizon + 26); }
+    if (scene.stepTotal !== null) { const top = scene.steps.reduce((a, b) => b[1] > a[1] ? b : a, [clamp(scene.hour - 1, 0, 22), 0]); add("steps", `${whole(scene.stepTotal)} steps`, (top[0] + .5) / 24 * W, scene.flowerTop); }
     lasting();
-    if (enabled) {
-      if (scene.resting && scene.cabin) add("restingHeart", `Resting heart ${Math.round(scene.resting)}`, scene.cabin.x, scene.cabin.foot + 1, { below: true });
-      if (scene.hrv !== null && water.length) add("hrv", `Heart rate variability ${Math.round(scene.hrv)} ms`, W * (narrow ? .3 : .12), H * (narrow ? .985 : .93));
-      if (scene.ready && scene.cloud) add("#summary", `Readiness ${scene.ready.score}`, scene.cloud.x + scene.cloud.width / 2, scene.cloud.y - 1);
-      if (scene.breathing) add("respiratory", `${scene.breathing.toFixed(1)} breaths a minute asleep`, W * (scene.hour > 12 ? .2 : .75), cam.horizon - 2);
-    }
-    if (enabled && scene.trained && scene.treeline) { const x = Math.round(scene.until / 24 * W * (narrow ? .34 : .62)); add("workouts", `${hoursText(scene.trained / 60)} of workouts in 30 days`, x, cam.horizon - scene.treeline[x] * .75); }
+    if (scene.resting && scene.cabin) add("restingHeart", `Resting heart ${Math.round(scene.resting)}`, scene.cabin.x, scene.cabin.foot + 1, { below: true });
+    if (scene.hrv !== null && water.length) add("hrv", `Heart rate variability ${Math.round(scene.hrv)} ms`, W * (narrow ? .3 : .12), H * (narrow ? .985 : .93));
+    if (scene.ready && scene.cloud) add("#summary", `Readiness ${scene.ready.score}`, scene.cloud.x + scene.cloud.width / 2, scene.cloud.y - 1);
+    if (scene.breathing) add("respiratory", `${scene.breathing.toFixed(1)} breaths a minute asleep`, W * (scene.hour > 12 ? .2 : .75), cam.horizon - 2);
+    if (scene.trained && scene.treeline) { const x = Math.round(scene.until / 24 * W * (narrow ? .34 : .62)); add("workouts", `${hoursText(scene.trained / 60)} of workouts in 30 days`, x, cam.horizon - scene.treeline[x] * .75); }
     for (const move of scene.moves) if (Number.isFinite(move.y)) add("workouts", `${move.title}, ${clockText(move.from)}`, move.x, move.y - 2);
     }
 
@@ -795,7 +793,7 @@ export function initLandscape({ onView = () => {} }) {
     for (const link of labels.values()) if (!links.includes(link)) link.hidden = true;
     /* Later tags give way: nudge up, then down, then drop. */
     measureDial();
-    const cues = [dayCue, tiltCue].filter(cue => !cue.hidden).map(cue => ({ x: cue.offsetLeft, y: cue.offsetTop, w: cue.offsetWidth, h: cue.offsetHeight }));
+    const cues = [dayCue, tiltCue, document.querySelector("#biosToggle")].filter(cue => !cue.hidden).map(cue => { const box = cue.getBoundingClientRect(), from = stage.getBoundingClientRect(); return { x: box.left - from.left, y: box.top - from.top, w: box.width, h: box.height }; });
     if (hudShown && dialBox) cues.push({ x: dialBox.x + dialBox.w - hudWide * unit, y: dialBox.y + dialBox.h, w: hudWide * unit, h: hudTall * unit });
     const taken = [dialBox, ...cues].filter(Boolean), edge = stage.clientWidth;
     links.forEach((link, index) => {
@@ -807,36 +805,13 @@ export function initLandscape({ onView = () => {} }) {
     });
   }
 
-  /* With the landscape off, the same day is a plain chart. */
-  function paintPlain(cam) {
-    view.fillStyle = "#121c17"; view.fillRect(0, 0, W, H);
-    if (cam.travelled > H) return;
-    if (span > .02) { const sky = skyOf(scene.date); view.globalAlpha = span; view.fillStyle = "#2c4338"; if (sky.sunrise !== null && sky.sunset !== null) view.fillRect(sky.sunrise / 24 * W, 0, (sky.sunset - sky.sunrise) / 24 * W, cam.horizon); view.globalAlpha = 1; }
-    view.fillStyle = "#0a100d"; for (const [from, to] of scene.sleep) view.fillRect(from / 24 * W, 0, (to - from) / 24 * W, cam.horizon);
-    scene.presence = view.globalAlpha = smooth(1 - 2 * Math.abs(drift()));
-    view.fillStyle = "#f0a48c";
-    const line = columns(scene.heart, 0, scene.heart.at(-1)?.[0] ?? 0); let previous = NaN; scene.tops = new Float32Array(W).fill(NaN);
-    for (let x = 0; x < W; x += 1) {
-      if (line[x] !== line[x]) { previous = NaN; continue; }
-      const y = Math.round(cam.horizon - ridgeRise(cam, line[x])), from = previous === previous ? Math.min(previous, y) : y; scene.tops[x] = y;
-      view.fillRect(x, from, 1, Math.abs((previous === previous ? previous : y) - y) + 1); previous = y;
-    }
-    view.fillStyle = "#c9a13a"; const most = Math.max(1000, ...scene.steps.map(item => item[1]));
-    for (const [hour, steps] of scene.steps) { const h = Math.round(steps / most * 26); view.fillRect(Math.round(hour / 24 * W) + 1, cam.horizon + 30 + 26 - h, Math.max(1, Math.floor(W / 24) - 2), h); }
-    view.globalAlpha = 1;
-    view.fillStyle = "#e8eee9"; view.fillRect(Math.round(scene.hour / 24 * W), 0, 1, cam.horizon);
-    scene.sunX = Math.round(scene.hour / 24 * W);
-    for (const move of scene.moves) { move.x = Math.round((move.from + move.to) / 48 * W); const top = scene.tops[clamp(move.x, 0, W - 1)]; move.y = (top === top ? top : cam.horizon * .7) - 8; }
-  }
-
   /* ---- Loop ---- */
 
   let shown = "", tagged = 0;
   function draw(time) {
-    if (!W || !scene) return;
+    if (!W || !scene || !enabled) return;
     const cam = camera(); document.documentElement.classList.toggle("descended", cam.travelled > H * .45);
     const key = `${cam.travelled}|${W}|${H}`;
-    if (!enabled) { if (dirty || key !== shown) { paintPlain(cam); showHud(cam); placeTags(cam); } strip.hidden = true; shown = key; dirty = false; return; }
     const moved = dirty || key !== shown;
     if (moved) paintBase(cam);
     view.imageSmoothingEnabled = false;
@@ -858,7 +833,7 @@ export function initLandscape({ onView = () => {} }) {
     leanOn(time);
     const waiting = time - lastPaint < 1000 / (small.matches ? 8 : 12);
     if (!waiting || dirty || wake) { draw(time); if (!waiting) lastPaint = time; wake = false; }
-    if (enabled && !reduced.matches || pos !== null || dirty) schedule();
+    if (enabled && (!reduced.matches || pos !== null || dirty)) schedule();
   }
   /* The whole day is shown while days go by quickly, while the timeline is held, and for a moment after. */
   function spread(time) {
@@ -953,7 +928,7 @@ export function initLandscape({ onView = () => {} }) {
     hud.classList.toggle("shown", hudShown); hud.style.opacity = hudShown ? fade : 0;
     if (!hudShown) return;
     if (wide !== hudWide || tall !== hudTall || hud.width !== wide * unit * ratio) { hudWide = wide; hudTall = tall; hud.width = wide * unit * ratio; hud.height = tall * unit * ratio; hud.style.width = `${wide * unit}px`; hud.style.height = `${tall * unit}px`; }
-    const now = latestDay(), at = pos ?? wallNow() / DAY, middle = tall >> 1, c = hudView, begin = earliest(), bright = enabled && phase === "day", ink = bright ? "#4d3800" : "#fff0ba", halo = bright ? "#f7f2dc" : "#131a38", lines = [];
+    const now = latestDay(), at = pos ?? wallNow() / DAY, middle = tall >> 1, c = hudView, begin = earliest(), bright = phase === "day", ink = bright ? "#4d3800" : "#fff0ba", halo = bright ? "#f7f2dc" : "#131a38", lines = [];
     const grid = () => c.setTransform(unit * ratio, 0, 0, unit * ratio, 0, 0), write = edge => {
       const taken = []; c.setTransform(ratio, 0, 0, ratio, 0, 0); c.font = "18.67px Jersey, Archivo, sans-serif"; c.textAlign = "right"; c.textBaseline = "middle"; c.lineJoin = "round"; c.lineWidth = 4;
       for (const [row, text] of lines.sort((a, b) => a[2] - b[2])) {
@@ -1186,7 +1161,7 @@ export function initLandscape({ onView = () => {} }) {
   let titled = 0, wheeled = -1e9, began = false, touch = null;
   /* Only a push that starts at the top counts, so scrolling back up the page never overshoots into yesterday. */
   addEventListener("wheel", event => { if (event.timeStamp - wheeled > 200) began = atTop(); wheeled = event.timeStamp; }, { passive: true, capture: true });
-  const busy = event => signedOut || event.ctrlKey || document.querySelector("dialog[open]");
+  const busy = event => !enabled || signedOut || event.ctrlKey || document.querySelector("dialog[open]");
   function onWheel(event) {
     const pixels = event.deltaY * [1, 40, innerHeight][event.deltaMode];
     if (busy(event) || !began || !atTop() || Math.abs(event.deltaX) > Math.abs(pixels)) return;
@@ -1241,7 +1216,10 @@ export function initLandscape({ onView = () => {} }) {
     load,
     /* Another part of the page chose a day; keep the hour and move the scene there. */
     goTo(date) { if (date !== clock().date) seekTo(date === dateOf(present()) ? present() : midnight(date) + clock().hour * HOUR, true); },
-    setEnabled(next) { enabled = next; if (enabled && !art.src) art.src = "/assets/windswept-foothills.webp"; canvas.classList.toggle("ready", !enabled); refresh(); },
+    setEnabled(next) { enabled = next; if (enabled && !art.src) art.src = "/assets/windswept-foothills.webp"; refresh(); },
+    startOf, zone,
+    /* The day being looked at, or null for the present. */
+    get date() { return seek === null ? null : clock().date; },
     /* Without a header, sign-in has to be offered in the scene itself. */
     setSignedOut(next) { if (signedOut !== next) { signedOut = next; refresh(); } },
     setInsights(data) { insights = data; refresh(); },

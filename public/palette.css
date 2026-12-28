@@ -11,11 +11,11 @@
   --t-heart: #ffb5a8; --t-sleep: #cdc5ff; --t-steps: #ffdb66; --t-workouts: #a8e39c; --t-energy: #ffb179; --t-river: #a6dcff; --t-mist: #d9ebe8; --t-time: #fff0ba; --t-cloud: #e4ebfa;
   --halo: #131a38;
 }
-:root[data-day-phase="day"]:not([data-animated-background="off"]) {
+:root[data-day-phase="day"] {
   --stone: #dfd2ae; --stone-light: #f6eed3; --shade: #17301c; --halo: #f7f2dc;
 }
 /* The scene's own labels switch to ink against a bright sky. */
-:root[data-day-phase="day"]:not([data-animated-background="off"]) :is(.scene-tags, .land-nav, .day-title, .day-cue) {
+:root[data-day-phase="day"] :is(.scene-tags, .land-nav, .day-title, .day-cue) {
   --t-heart: #8d1d1b; --t-sleep: #3c2e94; --t-steps: #664300; --t-workouts: #154b28; --t-energy: #873005; --t-river: #0b436d; --t-mist: #2a4851; --t-time: #4d3800; --t-cloud: #2f3d59;
 }
 :is([data-tone="heart"], [data-tone="restingHeart"], [data-tone="cardio"], .signal-group.heart) { --tone: var(--t-heart); }
@@ -42,7 +42,7 @@ body { background: var(--earth); color: var(--ink); }
 .scene-tags a[data-tone="connect"] { padding: 9px 16px; background: var(--stone); color: var(--engraved); text-shadow: none; }
 
 /* Sandstone, cut like the sundial. */
-.dial-row, main .segmented button.active, .metric-picker button[aria-pressed="true"], .metric-picker select.active, .history-controls button.active, .mark-tip, .timeline-tip, .toast, [data-animated-background="off"] .dial-row {
+.dial-row, main .segmented button.active, .metric-picker button[aria-pressed="true"], .metric-picker select.active, .history-controls button.active, .mark-tip, .timeline-tip, .toast {
   border: 0; background: var(--stone); color: var(--engraved); box-shadow: inset var(--px) var(--px) var(--stone-light), inset calc(-1 * var(--px)) calc(-1 * var(--px)) var(--stone-dark); text-shadow: none;
 }
 .dial-row button, .dial-date { color: var(--engraved); font-weight: 600; }
@@ -52,11 +52,11 @@ body { background: var(--earth); color: var(--ink); }
 .mark-tip strong, .timeline-tip strong { color: var(--engraved); }
 .mark-tip span, .timeline-tip span { color: #4a3e22; }
 
-.land-nav .section-nav, [data-animated-background="off"] .land-nav .section-nav { background: none; }
+.land-nav .section-nav { background: none; }
 .land-nav .section-nav a { color: var(--t-time); font-weight: 650; font-size: 15px; }
 .land-nav .section-nav a:hover, .land-nav .section-nav a:focus-visible { background: none; color: var(--t-time); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 @media (max-width: 760px) {
-  .land-nav .section-nav, [data-animated-background="off"] .land-nav .section-nav { background: var(--stone); box-shadow: inset 0 var(--px) var(--stone-light); }
+  .land-nav .section-nav { background: var(--stone); box-shadow: inset 0 var(--px) var(--stone-light); }
   .land-nav .section-nav a, .land-nav .section-nav a:hover { color: var(--engraved); font-size: 14px; font-weight: 600; text-shadow: none; }
   .scene-tags a { font-size: 14px; }
 }

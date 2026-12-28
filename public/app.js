@@ -1,8 +1,9 @@
-import { initLandscape } from "/landscape.js?v=14";
+import { initLandscape } from "/landscape.js?v=15";
 import { initTimeline } from "/timeline.js?v=9";
 import { initPanels, initTips, localToday, rangeSpark } from "/panels.js?v=6";
 import { pixelate } from "/art.js?v=2";
 import { initStars } from "/stars.js?v=5";
+import { initBios } from "/bios.js?v=1";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -28,24 +29,24 @@ const last = values => values.filter(value => Number.isFinite(value)).at(-1);
 const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 const format = (value, digits = 0) => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
-function setAnimatedBackground(enabled, persist = false) {
-  const toggle = $("#backgroundToggle");
-  document.documentElement.dataset.animatedBackground = enabled ? "on" : "off";
-  toggle.setAttribute("aria-pressed", String(enabled));
-  toggle.setAttribute("aria-label", `${enabled ? "Turn off" : "Turn on"} landscape`);
-  toggle.title = enabled ? "Turn off the landscape" : "Turn on the landscape";
-  toggle.textContent = enabled ? "Landscape on" : "Landscape off";
-  landscape?.setEnabled(enabled);
-  if (persist) {
-    try { localStorage.setItem(BACKGROUND_STORAGE_KEY, enabled ? "on" : "off"); } catch {}
-  }
+/* The page is either the landscape or the BIOS screen; the button at the top left swaps them. */
+let scrolled = 0;
+function setBios(on, persist = false) {
+  const root = document.documentElement, toggle = $("#biosToggle"), was = root.dataset.view === "bios";
+  if (on && !was) scrolled = scrollY;
+  const day = on ? landscape.date : bios.date;
+  root.dataset.view = on ? "bios" : "landscape";
+  toggle.textContent = on ? "Landscape" : "BIOS";
+  toggle.setAttribute("aria-label", on ? "Return to the landscape" : "Show everything as a BIOS screen");
+  landscape.setEnabled(!on);
+  bios.show(on, day);
+  if (!on && was) { scrollTo({ top: scrolled, behavior: "instant" }); if (day !== landscape.date) landscape.goTo(day || localToday()); }
+  if (persist) { try { localStorage.setItem(BACKGROUND_STORAGE_KEY, on ? "off" : "on"); } catch {} }
 }
 
 let landscape;
 let viewed = { live: true, isPast: false };
-let animatedBackground = true;
-try { animatedBackground = localStorage.getItem(BACKGROUND_STORAGE_KEY) !== "off"; } catch {}
-setAnimatedBackground(animatedBackground);
+let bios;
 
 function pathFor(values, width = 100, height = 40) {
   if (!values.length) return [];
@@ -120,6 +121,7 @@ function renderInsights(data) {
   insightsData = data;
   landscape.setInsights(data);
   stars.setInsights(data);
+  bios.setInsights(data);
   const latestZones = data.heartZones?.at(-1)?.zones || [];
   if (latestZones.length) {
     const palette = { LIGHT: "#39c6f3", MODERATE: "#55d47b", VIGOROUS: "#ffb62e", PEAK: "#ec6c68" };
@@ -181,6 +183,7 @@ function insightWindow(data, days) {
 function render(data) {
   dashboard = data;
   const { series, devices } = data;
+  bios.setDashboard({ ...data, devices: [preferredDevice(devices)] });
   landscape.setSignedOut(false);
   landscape.setOffset(series.exercise?.[0]?.interval?.startUtcOffset);
   if (viewed.isPast) renderHeartCard(series.heart);
@@ -264,6 +267,7 @@ function renderHeartCard(items) {
   }
   cloudHeartLatestAt = latestItem?.time;
   landscape?.setHeart(items);
+  bios?.setHeart(items);
   updateCloudHeartStatus();
   if (viewed.live && renderedCloudHeartKey && nextKey && renderedCloudHeartKey !== nextKey) {
     const card = $("#heartValue").closest(".metric-card");
@@ -749,10 +753,7 @@ $("#refreshButton").addEventListener("click", async () => {
   await loadInsights().catch(() => {});
 });
 $("#bluetoothButton").addEventListener("click", connectBluetooth);
-$("#backgroundToggle").addEventListener("click", () => {
-  animatedBackground = !animatedBackground;
-  setAnimatedBackground(animatedBackground, true);
-});
+$("#biosToggle").addEventListener("click", () => setBios(document.documentElement.dataset.view !== "bios", true));
 $("#signalGrid").addEventListener("click", event => {
   const card = event.target.closest("[data-detail]");
   if (card) openHistory(card.dataset.detail);
@@ -778,7 +779,10 @@ $("#sceneLabels").addEventListener("click", event => {
 let resized;
 for (const type of ["resize", "pixelchange"]) addEventListener(type, () => { clearTimeout(resized); resized = setTimeout(() => pixelate(document), 150); });
 landscape = initLandscape({ onView: showView });
-landscape.setEnabled(animatedBackground);
+bios = initBios({ specs: historySpecs, groups: signalGroups, zone: landscape.zone, startOf: landscape.startOf, refresh: () => $("#refreshButton").click(), leave: () => { setBios(false, true); $("#biosToggle").focus(); } });
+let startBios = false;
+try { startBios = localStorage.getItem(BACKGROUND_STORAGE_KEY) === "off"; } catch {}
+setBios(startBios);
 
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add Google OAuth credentials to .env, then restart the app.");

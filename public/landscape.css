@@ -108,13 +108,11 @@ body { background: #0b110e; }
 }
 .analytics-grid.solo { grid-template-columns: minmax(0, 1fr); }
 .station .vital-row.drilldown { margin-inline: 0; padding-inline: 0; }
-:root[data-animated-background="off"] .in-scene { display: none; }
 
 /* Section links sit in the sky, and only once the landscape has been scrolled. */
 .land-nav { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .land-nav .section-nav { position: sticky; top: 16px; justify-content: flex-start; width: fit-content; max-width: calc(100% - 300px); margin: 16px 0 0 16px; padding: 0; border: 0; background: rgb(9 15 13 / .82); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .descended .land-nav .section-nav { opacity: 1; visibility: visible; pointer-events: auto; }
-[data-animated-background="off"] .land-nav .section-nav, [data-animated-background="off"] .dial-row { background: #0b110e; }
 .land-nav .section-nav a { padding: 9px 13px; font-size: 14px; }
 
 /* The graphs stand on the open ground, with nothing behind them. */

@@ -15,15 +15,18 @@
   <link rel="stylesheet" href="/timeline.css?v=5">
   <link rel="stylesheet" href="/panels.css?v=2">
   <link rel="stylesheet" href="/stars.css?v=3">
-  <link rel="stylesheet" href="/landscape.css?v=8">
+  <link rel="stylesheet" href="/landscape.css?v=9">
   <link rel="stylesheet" href="/details.css?v=2">
-  <link rel="stylesheet" href="/palette.css?v=7">
+  <link rel="stylesheet" href="/palette.css?v=8">
+  <link rel="stylesheet" href="/bios.css?v=1">
   <!-- First-party analytics: self-hosted Umami, no third-party requests. -->
   <script defer data-cfasync="false" src="https://analytics.sardistic.com/script.js" data-website-id="c479fa41-5a7a-49a1-b485-70f7689aaad9"></script>
 </head>
 <body>
 
 
+  <button class="bios-toggle" id="biosToggle" type="button">BIOS</button>
+  <div class="bios" id="bios" role="region" aria-label="Health setup utility" hidden></div>
   <div class="land" id="land">
     <div class="land-nav"><nav class="section-nav" aria-label="Sections"><a href="#summary">Today</a><a href="#timelineSection">Graphs</a><a href="#calendarPanel">Calendar</a><a href="#sleepPanel">Sleep</a><a href="#signalsSection">Signals</a><a href="#connectionsPanel">Patterns</a><a href="#starsPanel">Stars</a></nav></div>
     <div class="land-dial">
@@ -67,7 +70,6 @@
       </article>
     <div class="top-actions">
       <div class="sync-state"><span class="live-dot"></span><span id="syncText">Loading data</span></div>
-      <button class="mode-button ambient-toggle" id="backgroundToggle" type="button" aria-pressed="true">Landscape on</button>
       <button class="mode-button" id="bluetoothButton" type="button" aria-pressed="false">Bluetooth live</button>
       <button class="icon-button" id="refreshButton" aria-label="Refresh data">↻</button>
       <a class="connect-button" id="connectButton" href="/auth/login">Connect Google</a>
@@ -279,6 +281,6 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="/app.js?v=31"></script>
+  <script type="module" src="/app.js?v=32"></script>
 </body>
 </html>
