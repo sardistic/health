@@ -153,7 +153,7 @@ async function loadInsights(days = 90, renderAtlas = true) {
   try {
     let data = insightsCache.get(cacheKey);
     if (!data) {
-      const response = await fetch(`/api/insights?days=${days}`);
+      const response = await fetch(`/api/insights?days=${days}`, { signal: AbortSignal.timeout(30000) });
       data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load deeper health signals");
       insightsCache.set(cacheKey, data);
@@ -675,7 +675,9 @@ function openHistory(metric) {
   loadHistory();
 }
 
+let signedOut = false;
 function showConnectionNeeded() {
+  signedOut = true;
   landscape?.setSignedOut(true);
   const button = $("#connectButton");
   button.textContent = "Connect Google";
@@ -685,15 +687,24 @@ function showConnectionNeeded() {
   if (!dashboard) $("#readinessLabel").textContent = "Waiting for data";
 }
 
-async function loadDashboard() {
+/* Asks again, less and less often, until it works. `task` answers whether to stop. */
+async function keepTrying(task) {
+  for (const seconds of [5, 10, 20, 40, 60, 60, 60, 0]) {
+    if (await task()) return;
+    if (seconds) await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+  }
+}
+
+async function loadDashboard(quiet = false) {
   $("#refreshButton").classList.add("spinning");
   try {
-    const response = await fetch("/api/dashboard");
+    const response = await fetch("/api/dashboard", { signal: AbortSignal.timeout(30000) });
     const data = await response.json();
-    if (data.needsConnection) showConnectionNeeded();
+    if (data.needsConnection) { showConnectionNeeded(); return true; }
     if (!response.ok) throw new Error(data.error || "Could not load health data");
     render(data);
-  } catch (error) { toast(error.message); }
+    return true;
+  } catch (error) { if (!quiet) toast(error.name === "TimeoutError" ? "Health data is slow to answer. Trying again." : error.message); return false; }
   finally { $("#refreshButton").classList.remove("spinning"); }
 }
 
@@ -787,10 +798,11 @@ setBios(startBios);
 const query = new URLSearchParams(location.search);
 if (query.get("setup") === "required") toast("Add Google OAuth credentials to .env, then restart the app.");
 if (query.get("auth") === "failed") toast("Google connection failed. Check the OAuth client and redirect URI.");
-loadDashboard().then(async () => {
+loadDashboard().then(done => {
   landscape.load();
-  await loadHeartRate();
-  loadInsights().catch(() => {});
+  loadHeartRate();
+  if (!done) keepTrying(() => dashboard ? true : loadDashboard(true));
+  keepTrying(() => insightsData || signedOut ? true : loadInsights().then(() => true, () => false));
   const detail = query.get("detail");
   if (historySpecs[detail]?.series) openHistory(detail);
 });

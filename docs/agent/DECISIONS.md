@@ -156,3 +156,10 @@
 - While it is open the landscape stops drawing and ignores wheel, touch, keys and tilt.
 - The birth date rule holds here too: degrees and readings only.
 - The typeface is WebPlus IBM VGA 8x16 by VileR (CC BY-SA 4.0), credited on the Exit screen and in `public/fonts/ibm-vga-LICENSE.txt`.
+
+## 2026-12-27 — A heart-shaped eye in the tab, and readings that retry
+
+- `public/tab.js` runs before the shared sardistic.com `transit.js` and sets `window.__sgsTab`, which makes that script leave this site's tab alone. It draws the same live eye, following the cursor and blinking, cut to a heart. `favicon.svg` is the still version, used until the script starts and under reduced motion.
+- In the tab title "health" never changes; only ".sardistic.com" ripples. Under reduced motion the title is the plain page title.
+- The script tag carries `data-cfasync="false"` so Cloudflare does not reorder it behind `transit.js`.
+- The dashboard and the 90-day readings give up after 30 seconds and are asked for again after 5, 10, 20, 40, then 60 seconds, eight tries in all. Retries of the dashboard are silent. Nothing retries when the owner has to sign in.
